@@ -85,6 +85,8 @@ Not implemented — there is no `darkTheme`, no `ThemeMode` and no toggle. Note 
 
 Tests live in `test/features/`. Uses `mocktail` for mocks and `riverpod_test` for provider testing. Mock classes cover Firestore, FirebaseAuth, and document/collection references.
 
+**CI** (`.github/workflows/ci.yml`) runs `flutter analyze`, `flutter test` and the rules tests as three parallel jobs on every PR and on push to `main`. The Flutter version is pinned there (`FLUTTER_VERSION`) — bump it when you upgrade locally, and keep `pubspec.lock` in sync (`--enforce-lockfile`). `lib/firebase_options.dart` is stubbed by `tool/ci_firebase_stub.sh`; never commit real keys. E2E does not run in CI.
+
 ## Localization
 
 The app defaults to Danish (`da_DK`). UI strings are in Danish.
