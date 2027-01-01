@@ -1,6 +1,6 @@
 import { test, expect, flt } from '../helpers/fixtures';
 import { readMealSlot, seedHousehold, seedRecipe } from '../helpers/emulator';
-import { login, openTab, selectPlanDay } from '../helpers/app';
+import { login, mealCard, openTab, selectPlanDay } from '../helpers/app';
 
 /**
  * #60: "Til madplan" fra en opskrift viser hvilken uge måltidet lægges i, og
@@ -45,5 +45,5 @@ test('Til madplan: næste uge med pil, gemt i uge 43, madplanen bliver på denne
   await expect(flt(page, 'Uge 42, 12. til 18. oktober, denne uge')).toBeVisible();
   await page.getByRole('button', { name: 'Næste uge' }).last().click();
   await selectPlanDay(page, 'Tirsdag', new Date(2026, 9, 20));
-  await expect(flt(page, 'Chili e2e')).toBeVisible();
+  await expect(mealCard(page, 'Aftensmad', 'Chili e2e')).toBeVisible();
 });

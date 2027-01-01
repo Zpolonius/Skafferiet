@@ -80,19 +80,20 @@ Før hver test nulstilles alle Firestore-dokumenter og Auth-brugere.
 
 ```ts
 import { test, expect, flt } from '../helpers/fixtures';
-import { seedHousehold, seedRecipe, seedMealPlan, danishWeekday } from '../helpers/emulator';
-import { login, openTab, selectPlanDay } from '../helpers/app';
+import { seedHousehold, seedRecipe, seedMealPlan } from '../helpers/emulator';
+import { login, mealCard, openTab, pinClock, selectPlanDay } from '../helpers/app';
 
 test('min test', async ({ page }) => {
+  const { now, weekday } = await pinClock(page); // før login
   // En bruger + husstand, der lander direkte på hjemskærmen (ingen onboarding).
   const user = await seedHousehold();
   await seedRecipe({ id: 'r1', title: 'Pandekager', householdId: user.householdId, createdBy: user.uid });
-  await seedMealPlan(user.householdId, { [danishWeekday()]: { dinner: { recipeId: 'r1' } } });
+  await seedMealPlan(user.householdId, { [weekday]: { dinner: { recipeId: 'r1' } } }, now);
 
   await login(page, user);          // går gennem den rigtige loginskærm
   await openTab(page, 'Madplan');
-  await selectPlanDay(page, danishWeekday(), new Date());
-  await expect(flt(page, 'Pandekager')).toBeVisible();
+  await selectPlanDay(page, weekday, now);
+  await expect(mealCard(page, 'Aftensmad', 'Pandekager')).toBeVisible();
 });
 ```
 
@@ -110,7 +111,14 @@ testes, skal gå gennem appen, så reglerne også afprøves.
 - **Skriv i felter med `typeInto(page, 'E-mail', '…')`**, ikke `fill()`.
   Flutter lytter efter tastetryk; `fill()` sætter kun DOM-værdien, og appen
   opdager ikke noget.
-- Valgt dag i madplanen er mandag efter hver opstart (også efter
+- **Brug `mealCard(page, 'Aftensmad', 'titel')` til måltidskortet**, ikke
+  `flt()`. Dagstriben (og "Ugens aftensmad") nævner også retten, og `flt()`
+  tager det første match, så et klik rammer striben, og `toBeVisible()` består,
+  selvom kortet mangler. `flt()` er fin til `toHaveCount(0)`.
+- Det, der er uden for skærmen, er ikke nødvendigvis i tilgængelighedstræet.
+  Scroll med `page.mouse.wheel`, til elementet findes, før du tæller eller
+  tjekker det.
+- Valgt dag i madplanen er i dag efter hver opstart (også efter
   `page.reload()`), så vælg dagen igen med `selectPlanDay`.
 - `page.reload()` svarer til at lukke og åbne appen: login ligger i
   IndexedDB og overlever.
@@ -144,9 +152,15 @@ PR #38 blev merget.
   FlutterFire, og testene starter med fejlen "Firebase JS SDK-version passer
   ikke", så ret `firebase` i `e2e/package.json` til den version, fejlen nævner,
   og kør `npm install` i `e2e/`.
-- Appens ur fastfryses i hver madplanstest til testens starttidspunkt
-  (`page.clock.setFixedTime`), så en kørsel over midnat ikke kan skifte uge.
-  Seed-hjælperne tager et `Date` — send det samme som uret er sat til.
+- Appens ur fastfryses i hver madplanstest til et fast tidspunkt, så resultatet
+  ikke afhænger af, hvornår testen køres. Brug `pinClock(page)` (torsdag
+  15. oktober 2026) eller `pinClock(page, SATURDAY / SUNDAY)` fra
+  `helpers/app.ts`; datoerne ligger i fortiden, så Firebase-tokens stadig er
+  gyldige. Seed-hjælperne tager et `Date` — send det samme som uret er sat til.
+- Lås kun uret, når testen afhænger af datoen: med låst ur går tastetryk oftere
+  tabt (brug altid `typeInto`). Flytter testen uret mere end en time frem efter
+  login, så kald `keepTokenValid(page)` før login, så login-tokenet ikke udløber
+  (det gælder så 7 dage).
 - Testene **læser** kun gennem reglerne; skrivninger fra appen (opret opskrift,
   tilføj vare osv.) er endnu ikke dækket, så skriveregler er ikke afprøvet her
   (brug `rules_test/` til dem).

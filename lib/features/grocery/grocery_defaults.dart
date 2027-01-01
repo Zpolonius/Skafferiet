@@ -17,6 +17,10 @@ const defaultGroceryCategories = [
 const householdLoadingMessage =
     'Din husstand hentes stadig. Prøv igen om et øjeblik.';
 
+/// Kategorien for varer der ikke er madvarer, og som derfor ikke skal i
+/// Køleskabet.
+const nonFoodGroceryCategory = 'Husholdning';
+
 const defaultGroceryUnits = [
   'stk',
   'g',

@@ -1,6 +1,6 @@
 import { test, expect, flt } from '../helpers/fixtures';
 import { patchDoc, readMealSlot, seedHousehold, seedMealPlan } from '../helpers/emulator';
-import { login, openTab, selectPlanDay, typeInto } from '../helpers/app';
+import { login, mealCard, openTab, selectPlanDay, typeInto } from '../helpers/app';
 
 /**
  * #37: husstanden kan lade madplanen starte på en anden dag end mandag. Lagringen
@@ -14,11 +14,11 @@ const saturday = new Date(2026, 9, 17); // dokument 2026-10-12
 const nextSunday = new Date(2026, 9, 18); // næste plan-uge (dokument 2026-10-12)
 
 async function addOwnMeal(page: import('@playwright/test').Page, text: string): Promise<void> {
-  await flt(page, 'Tilføj aftensmad').click();
+  await mealCard(page, 'Aftensmad', 'Tilføj aftensmad').click();
   await expect(flt(page, 'Tilføj eget måltid')).toBeVisible();
   await typeInto(page, 'Hvad skal I have at spise', text);
   await page.getByRole('button', { name: 'Gem måltid' }).click();
-  await expect(flt(page, text)).toBeVisible();
+  await expect(mealCard(page, 'Aftensmad', text)).toBeVisible();
 }
 
 test.describe('madplanens startdag (#37)', () => {
@@ -60,9 +60,9 @@ test.describe('madplanens startdag (#37)', () => {
 
     // Søndagen kommer fra den forrige mandags-uge, mandagen fra den næste.
     await selectPlanDay(page, 'Søndag', sunday);
-    await expect(flt(page, 'Søndagsfrokost e2e')).toBeVisible();
+    await expect(mealCard(page, 'Frokost', 'Søndagsfrokost e2e')).toBeVisible();
     await selectPlanDay(page, 'Mandag', monday);
-    await expect(flt(page, 'Mandagsgryde e2e')).toBeVisible();
+    await expect(mealCard(page, 'Aftensmad', 'Mandagsgryde e2e')).toBeVisible();
     await expect(flt(page, 'Gammel mandag e2e')).toHaveCount(0);
 
     // Et nyt måltid på søndag lander i den forrige mandags dokument ...
@@ -80,7 +80,7 @@ test.describe('madplanens startdag (#37)', () => {
     // Lørdagen hører til den næste mandags dokument (kun læst; ét skrivetrin pr. test
     // holder testen robust mod tabte tastetryk).
     await selectPlanDay(page, 'Lørdag', saturday);
-    await expect(flt(page, 'Lørdagspizza e2e')).toBeVisible();
+    await expect(mealCard(page, 'Aftensmad', 'Lørdagspizza e2e')).toBeVisible();
     expect(await readMealSlot(user.householdId, 'Lørdag', 'dinner', sunday)).toBeUndefined();
   });
 
@@ -93,6 +93,6 @@ test.describe('madplanens startdag (#37)', () => {
     await openTab(page, 'Madplan');
     await expect(flt(page, 'Uge 42, 12. til 18. oktober, denne uge')).toBeVisible();
     await selectPlanDay(page, 'Mandag', monday);
-    await expect(flt(page, 'Mandagsgryde e2e')).toBeVisible();
+    await expect(mealCard(page, 'Aftensmad', 'Mandagsgryde e2e')).toBeVisible();
   });
 });
