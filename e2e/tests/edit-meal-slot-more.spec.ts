@@ -3,18 +3,15 @@ import { test, expect, flt } from '../helpers/fixtures';
 // QA-supplement til edit-meal-slot.spec.ts (#36): skrivninger gennem reglerne
 // for slettet opskrift og eget måltid, SnackBar over bundmenuen og Se opskrift.
 import {
-  danishWeekday,
   readMealSlot,
   seedHousehold,
   seedMealPlan,
   seedRecipe,
 } from '../helpers/emulator';
-import { login, openTab, selectPlanDay, typeInto } from '../helpers/app';
+import { login, mealCard, openTab, pinClock, selectPlanDay, typeInto } from '../helpers/app';
 
 async function setup(page: import('@playwright/test').Page, dinner: { recipeId?: string; directEntry?: string }) {
-  const now = new Date();
-  await page.clock.setFixedTime(now);
-  const weekday = danishWeekday(now);
+  const { now, weekday } = await pinClock(page);
   const user = await seedHousehold();
   await seedRecipe({ id: 'r-lasagne', title: 'Lasagne e2e', householdId: user.householdId, createdBy: user.uid });
   await seedMealPlan(user.householdId, { [weekday]: { dinner } }, now);
@@ -26,7 +23,7 @@ async function setup(page: import('@playwright/test').Page, dinner: { recipeId?:
 
 test('slettet opskrift fjern + fortryd bevarer id; SnackBar over bundmenu', async ({ page }) => {
   const { now, weekday, user } = await setup(page, { recipeId: 'r-gone' });
-  await flt(page, 'Opskriften findes ikke længere').click();
+  await mealCard(page, 'Aftensmad', 'Opskriften findes ikke længere').click();
   await expect(page.getByRole('button', { name: 'Se opskrift' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Fjern fra madplanen' }).click();
   const fortryd = page.getByRole('button', { name: 'Fortryd' });
@@ -40,24 +37,24 @@ test('slettet opskrift fjern + fortryd bevarer id; SnackBar over bundmenu', asyn
   expect(snack!.y + snack!.height).toBeLessThanOrEqual(nav!.y);
 
   await fortryd.click();
-  await expect(flt(page, 'Opskriften findes ikke længere')).toBeVisible();
+  await expect(mealCard(page, 'Aftensmad', 'Opskriften findes ikke længere')).toBeVisible();
   await expect.poll(() => readMealSlot(user.householdId, weekday, 'dinner', now)).toEqual({ recipeId: 'r-gone', directEntry: null });
 });
 
 test('skift til eget måltid gennem reglerne', async ({ page }) => {
   const { now, weekday, user } = await setup(page, { recipeId: 'r-lasagne' });
-  await flt(page, 'Lasagne e2e').click();
+  await mealCard(page, 'Aftensmad', 'Lasagne e2e').click();
   await page.getByRole('button', { name: 'Skift', exact: true }).click();
   await page.getByRole('radio', { name: 'Eget måltid' }).click();
   await typeInto(page, 'Hvad skal I spise?', 'Rugbrød æøå');
   await page.getByRole('button', { name: 'Gem', exact: true }).click();
-  await expect(flt(page, 'Rugbrød æøå')).toBeVisible();
+  await expect(mealCard(page, 'Aftensmad', 'Rugbrød æøå')).toBeVisible();
   await expect.poll(() => readMealSlot(user.householdId, weekday, 'dinner', now)).toEqual({ recipeId: null, directEntry: 'Rugbrød æøå' });
 });
 
 test('Se opskrift åbner opskriften, og tilbage lander i madplanen', async ({ page }) => {
   const { weekday } = await setup(page, { recipeId: 'r-lasagne' });
-  await flt(page, 'Lasagne e2e').click();
+  await mealCard(page, 'Aftensmad', 'Lasagne e2e').click();
   await page.getByRole('button', { name: 'Se opskrift' }).click();
   await expect(page.getByRole('button', { name: 'Fjern fra madplanen' })).toHaveCount(0);
   await expect(flt(page, 'Ingredienser').first()).toBeVisible();
@@ -77,7 +74,7 @@ test('langsom forbindelse: Fortryd før sletningen er bekræftet gendanner målt
   };
   await page.route('**/google.firestore.v1.Firestore/Write/channel**', delayWrites);
 
-  await flt(page, 'Lasagne e2e').first().click();
+  await mealCard(page, 'Aftensmad', 'Lasagne e2e').click();
   await page.getByRole('button', { name: 'Fjern fra madplanen' }).click();
   await page.getByRole('button', { name: 'Fortryd' }).click();
   // Sletningen var stadig ikke nået frem til serveren, da Fortryd blev trykket.
@@ -88,7 +85,7 @@ test('langsom forbindelse: Fortryd før sletningen er bekræftet gendanner målt
     .toEqual({ recipeId: 'r-lasagne', directEntry: null });
   // Ingen falsk konflikt, og måltidet står i appen.
   await expect(flt(page, 'ændret i mellemtiden')).toHaveCount(0);
-  await expect(flt(page, 'Lasagne e2e').first()).toBeVisible();
+  await expect(mealCard(page, 'Aftensmad', 'Lasagne e2e')).toBeVisible();
   // Bliver stående, når alle skrivninger er nået frem.
   await page.waitForTimeout(3000);
   expect(await readMealSlot(user.householdId, weekday, 'dinner', now)).toEqual({ recipeId: 'r-lasagne', directEntry: null });

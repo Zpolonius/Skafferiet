@@ -26,7 +26,8 @@ test.describe('varehistorik og forslag (#28)', () => {
     await page.getByRole('menuitem', { name: /Tøm listen/ }).click();
     await page.getByRole('button', { name: 'Tøm liste', exact: true }).click();
     await expect(flt(page, 'Hakket oksekød')).toHaveCount(0);
-    expect(await readCollection(`households/${user.householdId}/grocery_list`)).toHaveLength(0);
+    // Listen er tom på skærmen, før sletningen er nået frem til serveren.
+    await expect.poll(() => readCollection(`households/${user.householdId}/grocery_list`)).toHaveLength(0);
     const history = await readCollection(`households/${user.householdId}/item_history`);
     expect(history).toHaveLength(1);
     expect(history[0]).toMatchObject({ id: 'hakket oksekød', name: 'Hakket oksekød', category: 'Kød & Fisk', useCount: 1 });
