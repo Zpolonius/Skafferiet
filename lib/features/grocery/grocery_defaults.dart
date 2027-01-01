@@ -13,6 +13,10 @@ const defaultGroceryCategories = [
   'Andet',
 ];
 
+/// Vises, når man vil tilføje en vare, før husstanden er hentet.
+const householdLoadingMessage =
+    'Din husstand hentes stadig. Prøv igen om et øjeblik.';
+
 const defaultGroceryUnits = [
   'stk',
   'g',

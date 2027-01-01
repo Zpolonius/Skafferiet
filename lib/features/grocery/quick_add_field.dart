@@ -13,6 +13,8 @@ import '../../core/theme/theme_context.dart';
 import '../../shared/widgets/add_grocery_item_sheet.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/item_suggestion_list.dart';
+import '../profile/household_provider.dart';
+import 'grocery_defaults.dart';
 import 'grocery_provider.dart';
 import 'grocery_search.dart';
 import 'item_history_provider.dart';
@@ -83,6 +85,12 @@ class _QuickAddFieldState extends ConsumerState<QuickAddField> {
   /// offline); en fejl vises bagefter som en SnackBar.
   void _add(QuickAddItem item) {
     final messenger = ScaffoldMessenger.maybeOf(context);
+    // Behold teksten: uden en husstand er der intet sted at gemme varen.
+    if (ref.read(householdProvider).householdId == null) {
+      messenger?.showSnackBar(
+          const SnackBar(content: Text(householdLoadingMessage)));
+      return;
+    }
     final errorColor = context.colors.error;
     final (:saved, :undo) =
         ref.read(groceryListProvider.notifier).addItemWithUndo(
