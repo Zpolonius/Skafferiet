@@ -75,7 +75,7 @@ test.describe('fortryd fjernet forslag (#47)', () => {
 
     // Historikken hentes asynkront: skriv forfra indtil forslaget vises.
     await expect(async () => {
-      await page.getByRole('textbox', { name: /Tilføj vare/ }).click();
+      await page.getByRole('textbox', { name: /Søg eller tilføj vare/ }).click();
       await page.waitForFunction(() => {
         const a = document.activeElement;
         return !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA');

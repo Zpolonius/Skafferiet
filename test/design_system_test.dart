@@ -18,11 +18,14 @@ final _forbidden = {
   RegExp(r'\bGoogleFonts\.'): 'GoogleFonts.* — brug textTheme',
 };
 
+// Windows giver stier med `\`; undtagelserne ovenfor er skrevet med `/`.
+String _posixPath(File file) => file.path.replaceAll(r'\', '/');
+
 void main() {
   test('ingen widgets hårdkoder farver eller skrifter — alt går gennem temaet', () {
     final files = <File>[
       for (final path in _checked) ...Directory(path).listSync(recursive: true).whereType<File>(),
-    ].where((f) => f.path.endsWith('.dart') && !_themeDefinition.contains(f.path));
+    ].where((f) => f.path.endsWith('.dart') && !_themeDefinition.contains(_posixPath(f)));
 
     final violations = <String>[];
     for (final file in files) {

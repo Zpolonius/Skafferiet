@@ -6,6 +6,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:skafferiet/core/models/meal_type.dart';
 import 'package:skafferiet/features/auth/auth_provider.dart';
 import 'package:skafferiet/features/onboarding/onboarding_screen.dart';
 import 'package:skafferiet/features/onboarding/starter_recipes.dart';
@@ -81,7 +82,7 @@ void main() {
       when(() => mockHouseholdDoc.snapshots()).thenAnswer((_) => const Stream.empty());
 
       when(() => mockFirestore.collection('recipes')).thenReturn(mockRecipesCollection);
-      when(() => mockRecipesCollection.add(any())).thenAnswer((_) async => mockRecipeDoc);
+      when(() => mockRecipesCollection.doc()).thenReturn(mockRecipeDoc);
       when(() => mockRecipeDoc.id).thenReturn('recipe-123');
 
       when(() => mockHouseholdDoc.collection('meal_plans')).thenReturn(mockMealPlansCollection);
@@ -108,28 +109,37 @@ void main() {
     test('completeOnboarding saves household data, meal and marks onboarding completed', () async {
       final notifier = HouseholdNotifier(firestore: mockFirestore, auth: mockAuth);
 
-      await notifier.completeOnboarding(
+      final error = await notifier.completeOnboarding(
         householdName: 'Familien Jensens Skafferi',
         adultsCount: 2,
         childrenCount: 3,
         preferences: ['Børnevenligt', 'Hurtigt & nemt (<30 min)'],
+        mealTypes: {MealType.dinner},
         starterRecipe: starterRecipes.first,
       );
+      expect(error, isNull);
 
       // Verificer at user-dokumentet opdateres med hasCompletedOnboarding
-      verify(() => mockUserDoc.set(
-            any(that: containsPair('hasCompletedOnboarding', true)),
+      // og måltiderne, i batchen
+      verify(() => mockBatch.set<Map<String, Object?>>(
+            mockUserDoc,
+            any(
+                that: allOf(
+              containsPair('hasCompletedOnboarding', true),
+              containsPair('mealTypes', ['dinner']),
+            )),
             any(),
           )).called(1);
+      verifyNever(() => mockUserDoc.set(any(), any()));
 
       // Verificer at opskriften tilføjes til Firestore
-      verify(() => mockRecipesCollection.add(any())).called(1);
+      verify(() => mockBatch.set<Map<String, Object?>>(mockRecipeDoc, any())).called(1);
 
-      // Verificer at batch commit køres for indkøb
+      // Alt gemmes i ét batch
       verify(() => mockBatch.commit()).called(1);
     });
 
-    testWidgets('OnboardingScreen navigates through 3 steps', (tester) async {
+    testWidgets('OnboardingScreen navigates through 4 steps', (tester) async {
       final notifier = HouseholdNotifier(firestore: mockFirestore, auth: mockAuth);
       final authNotifier = MockAuthNotifier(AuthState(user: mockUser, isLoading: false));
 
@@ -147,7 +157,7 @@ void main() {
 
       // Trin 1: Hvem spiser med?
       expect(find.text('Hvem spiser med?'), findsOneWidget);
-      expect(find.text('Trin 1 af 3'), findsOneWidget);
+      expect(find.text('Trin 1 af 4'), findsOneWidget);
       expect(find.text('Voksne'), findsOneWidget);
       expect(find.text('Børn'), findsOneWidget);
 
@@ -155,16 +165,24 @@ void main() {
       await tester.tap(find.text('Næste'));
       await tester.pumpAndSettle();
 
-      // Trin 2: Familiens madstil
-      expect(find.text('Familiens madstil'), findsOneWidget);
-      expect(find.text('Trin 2 af 3'), findsOneWidget);
-      expect(find.text('Børnevenligt'), findsOneWidget);
+      // Trin 2: Måltider
+      expect(find.text('Hvilke måltider vil du planlægge?'), findsOneWidget);
+      expect(find.text('Trin 2 af 4'), findsOneWidget);
 
       // Gå til Trin 3
       await tester.tap(find.text('Næste'));
       await tester.pumpAndSettle();
 
-      // Trin 3: Aftensmad til i aften
+      // Trin 3: Familiens madstil
+      expect(find.text('Familiens madstil'), findsOneWidget);
+      expect(find.text('Trin 3 af 4'), findsOneWidget);
+      expect(find.text('Børnevenligt'), findsOneWidget);
+
+      // Gå til Trin 4
+      await tester.tap(find.text('Næste'));
+      await tester.pumpAndSettle();
+
+      // Trin 4: Aftensmad til i aften
       expect(find.text('Hvad skal I have i aften?'), findsOneWidget);
       expect(find.text('Spring over'), findsOneWidget);
       expect(find.text('Færdiggør og åbn Skafferiet'), findsOneWidget);

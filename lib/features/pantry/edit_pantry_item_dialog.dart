@@ -46,15 +46,26 @@ class _EditPantryItemDialogState extends ConsumerState<EditPantryItemDialog> {
         : formatQuantity(number);
     setState(() {
       _nameError = name.isEmpty ? 'Navn må ikke være tomt' : null;
-      _quantityError = quantity.isEmpty ? 'Angiv en mængde' : null;
+      _quantityError = quantity.isEmpty
+          ? 'Angiv en mængde'
+          : _isZeroOrLess(quantity)
+              ? 'Skal være over 0'
+              : null;
     });
-    if (name.isEmpty || quantity.isEmpty) return;
+    if (_nameError != null || _quantityError != null) return;
     Navigator.pop<PantryItemEdit>(context, (
       name: name,
       quantity: quantity,
       unit: _unit == _noUnit ? null : _unit,
       category: _category,
     ));
+  }
+
+  /// Et tal på nul eller derunder, også efter afrunding ("0,0004" bliver "0").
+  /// Tekst som "en rest" er ikke et tal og er i orden.
+  static bool _isZeroOrLess(String quantity) {
+    final number = double.tryParse(quantity.replaceAll(',', '.'));
+    return number != null && number <= 0;
   }
 
   @override

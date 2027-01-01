@@ -124,6 +124,40 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final q in ['-5', '0', '0,0', '0,0004', '']) {
+    testWidgets('mængden "$q" afvises, og dialogen bliver åben',
+        (tester) async {
+      await col().doc('a').set(_item('Mælk'));
+      await open(tester);
+      await tester.tap(find.text('Mælk'));
+      await tester.pumpAndSettle();
+      await saveQuantity(tester, q);
+      expect(find.text(q.isEmpty ? 'Angiv en mængde' : 'Skal være over 0'),
+          findsOneWidget);
+      expect((await col().doc('a').get()).data()!['quantity'], '1');
+      // Rettes den, kan der gemmes.
+      await saveQuantity(tester, '0,5');
+      expect((await col().doc('a').get()).data()!['quantity'], '0,5');
+    });
+  }
+
+  testWidgets('en halvskrevet vare overlever, at man ruller langt ned',
+      (tester) async {
+    for (var i = 0; i < 40; i++) {
+      await col().doc('$i').set(_item('Vare $i'));
+    }
+    await open(tester);
+    await tester.enterText(find.byType(TextField), '2 kg kartof');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, -3000));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    await tester.drag(find.byType(ListView), const Offset(0, 5000));
+    await tester.pumpAndSettle();
+    expect(find.text('2 kg kartof'), findsOneWidget);
+  });
+
   testWidgets('"1.000" gemmes som 1000, og "en rest" bevares', (tester) async {
     await col().doc('a').set(_item('Mel'));
     await open(tester);
