@@ -5,6 +5,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:skafferiet/core/models/recipe.dart';
+import 'package:skafferiet/features/grocery/grocery_provider.dart';
 import 'package:skafferiet/features/meal_plan/meal_plan_provider.dart';
 import 'package:skafferiet/features/profile/household_provider.dart';
 import 'package:skafferiet/features/recipes/recipes_provider.dart';
@@ -14,6 +15,7 @@ class MockCollectionReference extends Mock implements CollectionReference<Map<St
 class MockDocumentReference extends Mock implements DocumentReference<Map<String, dynamic>> {}
 class MockDocumentSnapshot extends Mock implements DocumentSnapshot<Map<String, dynamic>> {}
 class MockWriteBatch extends Mock implements WriteBatch {}
+class MockQuerySnapshot extends Mock implements QuerySnapshot<Map<String, dynamic>> {}
 
 class _TestRecipesNotifier extends StreamNotifier<List<Recipe>> with Mock implements RecipesNotifier {
   final List<Recipe> recipes;
@@ -31,6 +33,7 @@ void main() {
   setUpAll(() {
     registerFallbackValue(MockDocumentReference());
     registerFallbackValue(SetOptions(merge: true));
+    registerFallbackValue(const GetOptions());
   });
 
   group('MealPlanNotifier Tests', () {
@@ -72,6 +75,12 @@ void main() {
       when(() => mockHouseholdDoc.collection('grocery_list')).thenReturn(mockGroceryCollection);
       when(() => mockGroceryCollection.doc(any())).thenReturn(mockGroceryDoc);
       when(() => mockGroceryCollection.doc()).thenReturn(mockGroceryDoc);
+
+      // Indkøbslisten er tom.
+      final emptyList = MockQuerySnapshot();
+      when(() => emptyList.docs).thenReturn([]);
+      when(() => mockGroceryCollection.snapshots()).thenAnswer((_) => Stream.value(emptyList));
+      when(() => mockGroceryCollection.get(any())).thenAnswer((_) async => emptyList);
 
       when(() => mockHouseholdDoc.collection('item_history')).thenReturn(mockHistoryCollection);
       when(() => mockHistoryCollection.doc(any())).thenReturn(mockHistoryDoc);
@@ -145,6 +154,7 @@ void main() {
           ),
           recipesProvider.overrideWith(() => _TestRecipesNotifier([testRecipe])),
           mealPlanProvider.overrideWith(() => MealPlanNotifier(firestore: mockFirestore)),
+          groceryListProvider.overrideWith(() => GroceryListNotifier(firestore: mockFirestore)),
         ],
       );
       addTearDown(container.dispose);
@@ -153,9 +163,10 @@ void main() {
       await container.read(mealPlanProvider.future);
 
       final mealNotifier = container.read(mealPlanProvider.notifier);
-      final count = await mealNotifier.transferToShoppingList();
+      final transfer = mealNotifier.transferToShoppingList()!;
 
-      expect(count, 3);
+      expect(await transfer.placed, (added: 3, updated: 0));
+      await transfer.saved;
       final listData = verify(() => mockBatch.set<Map<String, dynamic>>(any(), captureAny()))
           .captured
           .cast<Map<String, dynamic>>();

@@ -2,13 +2,15 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
 import '../../shared/utils/number_format.dart';
+import '../../core/models/grocery_item.dart';
 import '../../core/models/meal_plan.dart';
 import '../../core/models/recipe.dart';
 import '../../core/services/firestore_errors.dart';
-import '../../core/services/item_history_writer.dart';
 import '../../core/services/meal_plan_dates.dart';
 import '../../core/services/week_copy.dart';
+import '../grocery/grocery_provider.dart';
 import '../grocery/recurring/recurring_items_provider.dart' show clockProvider;
 import '../recipes/recipes_provider.dart';
 
@@ -25,6 +27,22 @@ class SlotChangedException implements Exception {
   /// forsvinder; derfor kigges der også på teksten.
   static bool matches(Object error) =>
       error is SlotChangedException || error.toString().contains('SlotChangedException');
+}
+
+/// En igangværende overførsel til indkøbslisten, se
+/// [GroceryListNotifier.addItemsCounted].
+typedef ShoppingTransfer = ({
+  Future<({int added, int updated})?> placed,
+  Future<void> saved,
+});
+
+/// En overførsel, og om den stadig er ved at blive skrevet.
+class _Transfer {
+  _Transfer(this.at);
+
+  /// Hvornår den startede, og når varerne er skrevet: hvornår det skete.
+  DateTime at;
+  bool placing = true;
 }
 
 /// Husstandens startdag for madplanen (1 = mandag … 7 = søndag). Mandag, når
@@ -506,55 +524,78 @@ class MealPlanNotifier extends StreamNotifier<WeeklyMealPlan> {
         }
       };
 
-  Future<int> transferToShoppingList() async {
-    final householdId = ref.read(householdProvider).householdId;
-    // Under skift af uge/husstand viser state stadig den forrige plan.
-    if (householdId == null || state.isLoading || state.value == null) return 0;
+  /// Seneste overførsel pr. husstand og plan-uge (mod dobbelttryk).
+  final _transfers = <String, _Transfer>{};
 
-    final plan = state.value!;
-    final batch = _firestore.batch();
-    int count = 0;
-    
-    for (final day in plan.days.values) {
-      final slots = [day.breakfast, day.lunch, day.dinner, day.snack];
-      for (final slot in slots) {
-        if (slot.recipe != null) {
-          for (final ing in slot.recipe!.ingredients) {
-            final docRef = _firestore
-                .collection('households')
-                .doc(householdId)
-                .collection('grocery_list')
-                .doc(); // Genererer nyt ID
-            
-            batch.set(docRef, {
-              'name': ing.name,
-              'category': ing.category,
-              'quantity': formatQuantity(ing.quantity),
-              'unit': ing.unit,
-              'source': 'meal_plan',
-              'isChecked': false,
-              'createdAt': DateTime.now().millisecondsSinceEpoch,
-            });
-            ItemHistoryWriter.addToBatch(
-              batch,
-              _firestore,
-              householdId,
+  /// Om den viste uge er hentet og kan overføres. Under skift af uge/husstand
+  /// viser state stadig den forrige plan, og en ret uden opskrift, der ikke er
+  /// meldt manglende, betyder at opskrifterne ikke er hentet.
+  bool get canTransfer {
+    final plan = state.valueOrNull;
+    return ref.read(householdProvider).householdId != null &&
+        !state.isLoading &&
+        plan != null &&
+        !plan.days.values
+            .expand((d) => [d.breakfast, d.lunch, d.dinner, d.snack])
+            .any((s) =>
+                s.recipeId != null && s.recipe == null && !s.missingRecipe);
+  }
+
+  /// Lægger ugens ingredienser på indkøbslisten; ens varer lægges sammen.
+  /// Intet overføres, før [canTransfer].
+  /// Giver `null`, hvis trykket ignoreres som dobbelttryk.
+  ShoppingTransfer? transferToShoppingList() {
+    final ShoppingTransfer nothing = (
+      placed: Future.value((added: 0, updated: 0)),
+      saved: Future.value(),
+    );
+    if (!canTransfer) return nothing;
+
+    final householdId = ref.read(householdProvider).householdId!;
+    final plan = state.requireValue;
+    final createdAt = DateTime.now();
+    final items = [
+      for (final day in plan.days.values)
+        for (final slot in [day.breakfast, day.lunch, day.dinner, day.snack])
+          for (final ing in slot.recipe?.ingredients ?? const <Ingredient>[])
+            GroceryItem(
+              id: const Uuid().v4(),
               name: ing.name,
               category: ing.category,
-              unit: ing.unit,
               quantity: formatQuantity(ing.quantity),
-            );
-            count++;
-          }
-        }
-      }
+              unit: ing.unit,
+              source: GroceryItem.sourceMealPlan,
+              createdAt: createdAt,
+            ),
+    ];
+    if (items.isEmpty) return nothing;
+
+    final key = '$householdId/${plan.id}';
+    final clock = ref.read(clockProvider);
+    final now = clock();
+    final previous = _transfers[key];
+    if (previous != null &&
+        (previous.placing ||
+            now.difference(previous.at).abs() <
+                const Duration(seconds: 2))) {
+      return null;
+    }
+    final transfer = _transfers[key] = _Transfer(now);
+    // Efter en fejl må der prøves igen med det samme.
+    void release() {
+      if (identical(_transfers[key], transfer)) _transfers.remove(key);
     }
 
-    if (count > 0) {
-      await batch.commit();
-    }
-    
-    return count;
+    final (:placed, :saved) =
+        ref.read(groceryListProvider.notifier).addItemsCounted(items);
+    unawaited(placed.then((counts) {
+      transfer.placing = false;
+      // Tog det lang tid, skal et utålmodigt tryk lige efter også ignoreres.
+      transfer.at = clock();
+      if (counts == null) release();
+    }));
+    unawaited(saved.then<void>((_) {}, onError: (Object _) => release()));
+    return (placed: placed, saved: saved);
   }
 }
 

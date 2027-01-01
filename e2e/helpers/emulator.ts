@@ -147,8 +147,8 @@ export type SeedRecipe = {
   createdBy: string;
   category?: 'morgenmad' | 'frokost' | 'aftensmad' | 'snack';
   calories?: number;
-  /** Ingrediensnavne (resten af felterne udfyldes med gyldige standardværdier). */
-  ingredients?: string[];
+  /** Ingrediensnavne (resten udfyldes med standardværdier) eller hele ingredienser. */
+  ingredients?: Array<string | { name: string; quantity: number; unit: string; category: string }>;
   /** Delt med alle brugere (fanen Fællesskab). Standard: kun husstanden. */
   visibility?: 'household' | 'public' | 'hidden';
   /** Skaberens fornavn (kun på delte opskrifter). */
@@ -167,7 +167,9 @@ export async function seedRecipe(r: SeedRecipe): Promise<void> {
     category: `RecipeCategory.${r.category ?? 'aftensmad'}`,
     calories: r.calories ?? 450,
     time: '30 min',
-    ingredients: (r.ingredients ?? []).map((name) => ({ name, quantity: 1, unit: 'stk', category: 'Andet' })),
+    ingredients: (r.ingredients ?? []).map((i) =>
+      typeof i === 'string' ? { name: i, quantity: 1, unit: 'stk', category: 'Andet' } : i,
+    ),
     instructions: ['Lav maden.'],
     householdId: r.householdId,
     createdBy: r.createdBy,
