@@ -7,6 +7,7 @@ import '../auth/auth_provider.dart';
 import '../meal_plan/meal_plan_provider.dart';
 import '../grocery/grocery_provider.dart';
 import '../board/board_preview_card.dart';
+import '../pantry/meal_deduction_card.dart';
 import '../pantry/pantry_preview_card.dart';
 import '../profile/household_provider.dart';
 import '../../core/models/meal_plan.dart';
@@ -47,6 +48,7 @@ class HomeScreen extends ConsumerWidget {
                   _buildQuickActions(context),
                   const Gap(16),
                   const PantryPreviewCard(),
+                  const MealDeductionCard(),
                   const Gap(12),
                   const BoardPreviewCard(),
                   const Gap(32),
