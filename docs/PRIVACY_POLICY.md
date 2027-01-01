@@ -12,6 +12,7 @@ Skafferiet er dataansvarlig for de oplysninger, der behandles i Skafferiet. Du k
 - Husstand: navn, medlemmer, antal voksne og børn, madpræferencer og indkøbsdag.
 - Indhold du opretter: opskrifter (også billeder og næringsindhold), indkøbsliste (også faste genkøb) og madplaner.
 - Varehistorik: de varer I har brugt på indkøbslisten (navn, kategori, enhed, mængde og hvor ofte og hvornår de sidst er brugt), så appen kan foreslå dem igen. Historikken bliver i husstanden, også når varer fjernes fra indkøbslisten, og du kan fjerne et forslag i appen.
+- Køleskabet: de madvarer I selv skriver, at I har hjemme (navn, kategori, enhed, mængde og hvornår de er tilføjet og ændret).
 - Invitationer: e-mailen på den, du inviterer, og dit navn som afsender.
 - Delte opskrifter: vælger du at dele en opskrift med alle brugere, gemmes dit fornavn på opskriften.
 - Rapporter: rapporterer du en delt opskrift, gemmer vi hvilken opskrift, årsagen du valgte, din eventuelle kommentar, tidspunktet og dit bruger-ID. Kun appens administrator kan læse rapporter; ingen andre brugere kan, heller ikke den, der har lavet opskriften. Rapporterer du den samme opskrift igen, erstatter den nye rapport den gamle.
@@ -21,7 +22,7 @@ Vi bruger ikke reklamer, analyseværktøjer eller sporing på tværs af apps.
 
 ## Hvorfor
 
-Oplysningerne bruges kun til at levere appen: så du kan logge ind, og så din husstand kan dele madplan, opskrifter og indkøbsliste. Grundlaget er, at behandlingen er nødvendig for at levere den tjeneste, du har bedt om (databeskyttelsesforordningens artikel 6, stk. 1, litra b).
+Oplysningerne bruges kun til at levere appen: så du kan logge ind, og så din husstand kan dele madplan, opskrifter, indkøbsliste og Køleskabet. Grundlaget er, at behandlingen er nødvendig for at levere den tjeneste, du har bedt om (databeskyttelsesforordningens artikel 6, stk. 1, litra b).
 
 ## Hvem kan se dine oplysninger
 
@@ -36,7 +37,7 @@ Vi sælger eller deler aldrig dine oplysninger med andre.
 
 Vi gemmer dine oplysninger, så længe du har en konto. Du kan slette kontoen i appen under Profil → Slet konto. Så slettes din profil, dit profilbillede og invitationer til og fra dig med det samme.
 
-Er du det eneste medlem af din husstand, slettes hele husstanden med opskrifter, indkøbsliste, varehistorik og madplaner. Er der andre medlemmer, bliver de opskrifter, du har lavet, i husstanden, så de andre ikke mister dem. Opskrifter, du har delt med alle brugere, slettes dog altid sammen med din konto. Så forsvinder de for alle, også fra din husstands madplaner. Kopier, som andre har gemt i deres egen husstand, bliver hos dem.
+Er du det eneste medlem af din husstand, slettes hele husstanden med opskrifter, indkøbsliste, varehistorik, Køleskabet og madplaner. Er der andre medlemmer, bliver de opskrifter, du har lavet, i husstanden, så de andre ikke mister dem. Opskrifter, du har delt med alle brugere, slettes dog altid sammen med din konto. Så forsvinder de for alle, også fra din husstands madplaner. Kopier, som andre har gemt i deres egen husstand, bliver hos dem.
 
 Dine rapporter og dine blokeringer slettes altid sammen med din konto, uanset om du er alene i husstanden eller ej.
 
@@ -48,4 +49,4 @@ Du kan klage til Datatilsynet (datatilsynet.dk).
 
 ## Ændringer
 
-Sidst opdateret 15. oktober 2026. Ændrer vi politikken, kan du altid se den nyeste udgave i appen.
+Sidst opdateret 1. januar 2027. Ændrer vi politikken, kan du altid se den nyeste udgave i appen.

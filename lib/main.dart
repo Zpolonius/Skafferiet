@@ -25,6 +25,7 @@ import 'features/auth/login_screen.dart';
 import 'features/auth/auth_provider.dart';
 import 'features/onboarding/onboarding_screen.dart';
 import 'features/home/home_screen.dart';
+import 'features/pantry/pantry_screen.dart';
 import 'features/board/board_screen.dart';
 import 'shared/widgets/offline_banner.dart';
 import 'shared/widgets/app_nav_bar.dart';
@@ -119,6 +120,12 @@ class _MyAppState extends ConsumerState<MyApp> {
                 GoRoute(
                   path: '/',
                   builder: (context, state) => const HomeScreen(),
+                  routes: [
+                    GoRoute(
+                      path: 'pantry',
+                      builder: (context, state) => const PantryScreen(),
+                    ),
+                  ],
                 ),
               ],
             ),

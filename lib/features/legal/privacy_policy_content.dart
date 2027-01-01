@@ -38,6 +38,8 @@ const privacyPolicySections = <PolicySection>[
         'enhed, mængde og hvor ofte og hvornår de sidst er brugt), så appen kan '
         'foreslå dem igen. Historikken bliver i husstanden, også når varer '
         'fjernes fra indkøbslisten, og du kan fjerne et forslag i appen.',
+    '• Køleskabet: de madvarer I selv skriver, at I har hjemme (navn, '
+        'kategori, enhed, mængde og hvornår de er tilføjet og ændret).',
     '• Invitationer: e-mailen på den, du inviterer, og dit navn som afsender.',
     '• Delte opskrifter: vælger du at dele en opskrift med alle brugere, '
         'gemmes dit fornavn på opskriften.',
@@ -54,7 +56,7 @@ const privacyPolicySections = <PolicySection>[
   ]),
   PolicySection('Hvorfor', [
     'Oplysningerne bruges kun til at levere appen: så du kan logge ind, og så '
-        'din husstand kan dele madplan, opskrifter og indkøbsliste. '
+        'din husstand kan dele madplan, opskrifter, indkøbsliste og Køleskabet. '
         'Grundlaget er, at behandlingen er nødvendig for at levere den '
         'tjeneste, du har bedt om (databeskyttelsesforordningens artikel '
         '6, stk. 1, litra b).',
@@ -85,7 +87,7 @@ const privacyPolicySections = <PolicySection>[
         'kontoen i appen under Profil → Slet konto. Så slettes din profil, '
         'dit profilbillede og invitationer til og fra dig med det samme.',
     'Er du det eneste medlem af din husstand, slettes hele husstanden med '
-        'opskrifter, indkøbsliste, varehistorik og madplaner. Er der andre medlemmer, '
+        'opskrifter, indkøbsliste, varehistorik, Køleskabet og madplaner. Er der andre medlemmer, '
         'bliver de opskrifter, du har lavet, i husstanden, så de andre ikke '
         'mister dem. Opskrifter, du har delt med alle brugere, slettes dog '
         'altid sammen med din konto. Så forsvinder de for alle, også fra din '

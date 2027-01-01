@@ -7,6 +7,7 @@ import '../auth/auth_provider.dart';
 import '../meal_plan/meal_plan_provider.dart';
 import '../grocery/grocery_provider.dart';
 import '../board/board_preview_card.dart';
+import '../pantry/pantry_preview_card.dart';
 import '../profile/household_provider.dart';
 import '../../core/models/meal_plan.dart';
 import '../../core/models/meal_type.dart';
@@ -45,6 +46,8 @@ class HomeScreen extends ConsumerWidget {
                   const Gap(24),
                   _buildQuickActions(context),
                   const Gap(16),
+                  const PantryPreviewCard(),
+                  const Gap(12),
                   const BoardPreviewCard(),
                   const Gap(32),
                   _buildSectionHeader(context, 'Dagens Plan', 'Se hele ugen', () => context.go('/meal-plan')),
