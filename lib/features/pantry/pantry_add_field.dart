@@ -20,7 +20,13 @@ class PantryAddField extends ConsumerStatefulWidget {
   ConsumerState<PantryAddField> createState() => _PantryAddFieldState();
 }
 
-class _PantryAddFieldState extends ConsumerState<PantryAddField> {
+class _PantryAddFieldState extends ConsumerState<PantryAddField>
+    with AutomaticKeepAliveClientMixin {
+  /// Feltet ligger i den rullende liste: uden dette forsvinder en halvskrevet
+  /// vare, når man ruller den ud af skærmen.
+  @override
+  bool get wantKeepAlive => true;
+
   final _controller = TextEditingController();
   final _focus = FocusNode();
 
@@ -58,6 +64,7 @@ class _PantryAddFieldState extends ConsumerState<PantryAddField> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final history = ref.watch(itemHistoryProvider).valueOrNull ??
         const <ItemHistoryEntry>[];
     final parsed = parseQuickAdd(_controller.text);
