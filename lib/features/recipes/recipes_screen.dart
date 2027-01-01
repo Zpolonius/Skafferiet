@@ -3,11 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'community_recipes_provider.dart';
+import 'rating_provider.dart';
+import 'rating_widgets.dart';
 import '../moderation/moderation_provider.dart';
 import '../profile/household_provider.dart';
 import 'recipe_detail_screen.dart' show SharedBadge, addRecipeIngredientsToShoppingList;
 import 'recipe_search.dart';
 import 'recipes_provider.dart';
+import '../../core/providers/connectivity_provider.dart';
 import '../../core/services/recipe_sharing.dart';
 import '../../core/models/recipe.dart';
 import '../../shared/widgets/add_to_meal_plan_sheet.dart';
@@ -218,6 +221,8 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: () async {
+            // Offline beholdes de sidst kendte gennemsnit.
+            if (!ref.read(isOfflineProvider)) ref.invalidate(ratingSummaryProvider);
             if (_scope == RecipeScope.community) {
               await ref.read(communityRecipesProvider.notifier).reload();
             } else {
@@ -656,20 +661,40 @@ class _RecipeCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: context.colors.primaryContainer.withValues(alpha: 0.9),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    recipe.category.name.toUpperCase(),
-                    style: context.text.bodySmall?.copyWith(
-                      color: context.colors.surfaceContainerLowest,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1,
-                    ),
+                // Én linje: bliver der trangt, forkortes kategorien, så kortets
+                // tekst ikke vokser op i "Delt"-mærket.
+                LayoutBuilder(
+                  builder: (context, constraints) => Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: context.colors.primaryContainer.withValues(alpha: 0.9),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            recipe.category.name.toUpperCase(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.text.bodySmall?.copyWith(
+                              color: context.colors.surfaceContainerLowest,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.68),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: RatingBadge(recipeId: recipe.id),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 4),

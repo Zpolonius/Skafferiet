@@ -21,7 +21,9 @@ class AccountDeletionException implements Exception {
 /// Rækkefølgen er vigtig:
 /// 1. Bekræft adgangskoden. Firebase kræver et frisk login for at slette en
 ///    konto, og det sikrer, at det er ejeren selv, der sletter.
-/// 2. Slet brugerens rapporter og blokeringer (de hører til brugeren, ikke
+/// 2. Slet brugerens bedømmelser (collection group på tværs af opskrifter).
+///    Først, så et manglende indeks ikke efterlader en halvt slettet konto.
+///    Derefter rapporter og blokeringer (de hører til brugeren, ikke
 ///    til husstanden, så det sker i alle tilfælde).
 /// 3. Ryd op i husstanden, mens brugeren stadig er medlem — bagefter nægter
 ///    sikkerhedsreglerne adgang. Brugerens delte opskrifter slettes først,
@@ -58,6 +60,7 @@ class AccountDeletionService {
     await _reauthenticate(user, email, password);
 
     try {
+      await _deleteRatings(user.uid);
       await _deleteModerationData(user.uid);
       await _cleanUpHousehold(user.uid);
       await _deleteInvitationsTo(email);
@@ -175,6 +178,12 @@ class AccountDeletionService {
         .collection('recipes')
         .where('createdBy', isEqualTo: uid)
         .where('visibility', isEqualTo: 'public'));
+  }
+
+  /// Brugerens bedømmelser (#32), også på opskrifter der er slettet, gjort
+  /// private igen eller skjult.
+  Future<void> _deleteRatings(String uid) async {
+    await _deleteAll(_firestore.collectionGroup('ratings').where('uid', isEqualTo: uid));
   }
 
   /// Rapporter brugeren har sendt (de bærer brugerens ID) og listen over
