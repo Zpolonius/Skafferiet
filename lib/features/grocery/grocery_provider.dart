@@ -1,6 +1,9 @@
+import 'dart:async';
+import 'dart:developer' as developer;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/grocery_item.dart';
+import '../../core/models/item_history.dart';
 import '../../core/services/item_history_writer.dart';
 import '../profile/household_provider.dart';
 
@@ -64,16 +67,52 @@ class GroceryListNotifier extends StreamNotifier<List<GroceryItem>> {
   Future<void> addItem(GroceryItem item) async {
     final householdId = ref.read(householdProvider).householdId;
     if (householdId == null) return;
+    await _addAt(householdId, _newDoc(householdId), item);
+  }
 
-    final batch = _firestore.batch();
-    batch.set(
+  /// Som [addItem], men giver også en `undo`, der tager varen af listen igen og
+  /// ruller brugen i historikken tilbage. Var varen ikke [known] i historikken,
+  /// fjernes den helt derfra, så en tastefejl ikke bliver foreslået senere.
+  ({Future<void> saved, Future<void> Function() undo}) addItemWithUndo(
+    GroceryItem item, {
+    required bool known,
+  }) {
+    final householdId = ref.read(householdProvider).householdId;
+    if (householdId == null) {
+      return (saved: Future<void>.value(), undo: () async {});
+    }
+    final doc = _newDoc(householdId);
+    return (
+      saved: _addAt(householdId, doc, item),
+      undo: () async {
+        final key = itemHistoryKey(item.name);
+        if (key != null) {
+          final entry = ItemHistoryWriter.ref(_firestore, householdId, key);
+          // For sig: er posten fjernet imens, skal varen stadig af listen.
+          unawaited((known
+                  ? entry.update({'useCount': FieldValue.increment(-1)})
+                  : entry.delete())
+              .catchError((Object e) {
+            developer.log('Kunne ikke rulle historikken tilbage',
+                error: e, name: 'item_history');
+          }));
+        }
+        await doc.delete();
+      },
+    );
+  }
+
+  DocumentReference<Map<String, dynamic>> _newDoc(String householdId) =>
       _firestore
           .collection('households')
           .doc(householdId)
           .collection('grocery_list')
-          .doc(),
-      item.toMap(),
-    );
+          .doc();
+
+  Future<void> _addAt(String householdId,
+      DocumentReference<Map<String, dynamic>> doc, GroceryItem item) async {
+    final batch = _firestore.batch();
+    batch.set(doc, item.toMap());
     ItemHistoryWriter.addToBatch(
       batch,
       _firestore,

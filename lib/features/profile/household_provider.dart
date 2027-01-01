@@ -165,6 +165,12 @@ class HouseholdNotifier extends StateNotifier<HouseholdState> {
   bool _hasUserSnapshot = false;
   bool _membershipChangeInFlight = false;
 
+  // Samme forsinkelse, mens onboardingen gemmes: den lokale skrivning viser
+  // straks hasCompletedOnboarding, og så ville routeren forlade onboardingen,
+  // før serveren har svaret. Indeholder brugerens uid, så en anden brugers
+  // snapshot ikke holdes tilbage.
+  String? _onboardingInFlightFor;
+
   // Husstand vi forgæves prøvede at komme videre fra. Forsøges ikke igen, så
   // en fejl ikke giver en uendelig løkke af nye husstande.
   String? _recoveryFailedFor;
@@ -254,7 +260,9 @@ class HouseholdNotifier extends StateNotifier<HouseholdState> {
     _userSub = _firestore.collection('users').doc(uid).snapshots().listen((doc) {
       _latestUserData = doc.exists ? doc.data() : null;
       _hasUserSnapshot = true;
-      if (!_membershipChangeInFlight) _applyUserData(_latestUserData);
+      if (!_membershipChangeInFlight && _onboardingInFlightFor != uid) {
+        _applyUserData(_latestUserData);
+      }
     }, onError: (e) {
       developer.log('FEJL i user household listener', error: e, name: 'household_provider');
       state = state.copyWith(isLoading: false, error: 'Kunne ikke hente brugerdata');
@@ -307,7 +315,9 @@ class HouseholdNotifier extends StateNotifier<HouseholdState> {
 
     // Hvis brugeren ikke har en husstand, opret en automatisk forberedt til onboarding
     final user = _auth.currentUser;
-    if (user != null && !_isCreatingHousehold) {
+    // state.householdId uden husstand på profilen: onboardingen har oprettet
+    // den, men fik ikke gemt resten. Den genbruges ved næste forsøg.
+    if (user != null && !_isCreatingHousehold && state.householdId == null) {
       _isCreatingHousehold = true;
       developer.log('Ingen husstand fundet. Opretter automatisk...', name: 'household_provider');
       createHousehold('${user.displayName ?? 'Mit'} Skafferi', completedOnboarding: false)
@@ -630,22 +640,42 @@ class HouseholdNotifier extends StateNotifier<HouseholdState> {
     }
   }
 
-  Future<void> completeOnboarding({
+  /// Gemmer onboardingen i ét batch, så en fejl ikke efterlader den halvt
+  /// gennemført. Returnerer en fejlbesked eller null — kalderen skal vise den.
+  Future<String?> completeOnboarding({
     required String householdName,
     required int adultsCount,
     required int childrenCount,
     required List<String> preferences,
+    required Set<MealType> mealTypes,
     Recipe? starterRecipe,
     String? customMeal,
   }) async {
-    try {
-      final user = _auth.currentUser;
-      if (user == null) return;
+    final user = _auth.currentUser;
+    if (user == null) return 'Du er ikke logget ind.';
+    if (mealTypes.isEmpty) return 'Vælg mindst ét måltid.';
 
+    final ordered = MealType.values.where(mealTypes.contains).toList();
+    final mealTypeKeys = [for (final t in ordered) t.key];
+    final slot = firstMealFor(ordered);
+    // Starter-opskrifterne er aftensretter.
+    final recipe = slot == MealType.dinner ? starterRecipe : null;
+
+    // Er brugeren logget ud eller skiftet, mens vi ventede, må svaret ikke røre
+    // den nye brugers data.
+    bool isSameUser() => mounted && _auth.currentUser?.uid == user.uid;
+    const signedOut = 'Du er ikke længere logget ind.';
+
+    final userDataBefore = _latestUserData;
+    var saved = false;
+    _onboardingInFlightFor = user.uid;
+    try {
       state = state.copyWith(isLoading: true);
 
-      String hId = state.householdId ?? '';
+      var hId = state.householdId ?? '';
       if (hId.isEmpty) {
+        // Skal findes før batchen: reglerne for underkollektionerne slår
+        // medlemskabet op i den gemte husstand.
         hId = _newHouseholdId();
         await _firestore.collection('households').doc(hId).set({
           'name': householdName,
@@ -656,35 +686,85 @@ class HouseholdNotifier extends StateNotifier<HouseholdState> {
           'preferences': preferences,
           'createdAt': FieldValue.serverTimestamp(),
         });
-      } else {
-        await _firestore.collection('households').doc(hId).set({
+        if (!isSameUser()) return signedOut;
+        state = state.copyWith(householdId: hId);
+      }
+
+      final household = _firestore.collection('households').doc(hId);
+      final batch = _firestore.batch();
+      batch.set(
+        household,
+        {
           'name': householdName,
           'adultsCount': adultsCount,
           'childrenCount': childrenCount,
           'preferences': preferences,
-        }, SetOptions(merge: true));
-      }
-
-      await _firestore.collection('users').doc(user.uid).set({
-        'displayName': user.displayName ?? user.email,
-        'email': user.email,
-        'householdId': hId,
-        'hasCompletedOnboarding': true,
-      }, SetOptions(merge: true));
+        },
+        SetOptions(merge: true),
+      );
+      batch.set(
+        _firestore.collection('users').doc(user.uid),
+        {
+          'displayName': user.displayName ?? user.email,
+          'email': user.email,
+          'householdId': hId,
+          'hasCompletedOnboarding': true,
+          'mealTypes': mealTypeKeys,
+        },
+        SetOptions(merge: true),
+      );
 
       // Dagens dokument og dagsnavn i madplanen.
       final loc = locate(DateTime.now());
-      final dayName = loc.dayName;
-      final weekId = loc.weekId;
+      void planMeal({String? recipeId, String? directEntry}) {
+        batch.set(
+          household.collection('meal_plans').doc(loc.weekId),
+          {
+            'days': {
+              loc.dayName: {
+                slot.key: {'recipeId': recipeId, 'directEntry': directEntry}
+              }
+            }
+          },
+          SetOptions(merge: true),
+        );
+      }
 
-      if (starterRecipe != null) {
-        final recipeRef = await _firestore.collection('recipes').add({
-          'title': starterRecipe.title,
-          'imageUrl': starterRecipe.imageUrl,
-          'calories': starterRecipe.calories,
-          'time': starterRecipe.time,
-          'category': starterRecipe.category.toString(),
-          'ingredients': starterRecipe.ingredients
+      void addGrocery({
+        required String name,
+        required String category,
+        required String quantity,
+        required String unit,
+      }) {
+        batch.set(household.collection('grocery_list').doc(), {
+          'name': name,
+          'category': category,
+          'quantity': quantity,
+          'unit': unit,
+          'source': 'meal_plan',
+          'isChecked': false,
+          'createdAt': DateTime.now().millisecondsSinceEpoch,
+        });
+        ItemHistoryWriter.addToBatch(
+          batch,
+          _firestore,
+          hId,
+          name: name,
+          category: category,
+          unit: unit,
+          quantity: quantity,
+        );
+      }
+
+      if (recipe != null) {
+        final recipeRef = _firestore.collection('recipes').doc();
+        batch.set(recipeRef, {
+          'title': recipe.title,
+          'imageUrl': recipe.imageUrl,
+          'calories': recipe.calories,
+          'time': recipe.time,
+          'category': recipe.category.toString(),
+          'ingredients': recipe.ingredients
               .map((i) => {
                     'name': i.name,
                     'quantity': i.quantity,
@@ -692,106 +772,63 @@ class HouseholdNotifier extends StateNotifier<HouseholdState> {
                     'category': i.category,
                   })
               .toList(),
-          'instructions': starterRecipe.instructions,
+          'instructions': recipe.instructions,
           'createdAt': FieldValue.serverTimestamp(),
           'householdId': hId,
           'createdBy': user.uid,
         });
-
-        await _firestore
-            .collection('households')
-            .doc(hId)
-            .collection('meal_plans')
-            .doc(weekId)
-            .set({
-          'days': {
-            dayName: {
-              'dinner': {
-                'recipeId': recipeRef.id,
-                'directEntry': null,
-              }
-            }
-          }
-        }, SetOptions(merge: true));
-
-        final batch = _firestore.batch();
-        for (final ing in starterRecipe.ingredients) {
-          final itemRef =
-              _firestore.collection('households').doc(hId).collection('grocery_list').doc();
-          batch.set(itemRef, {
-            'name': ing.name,
-            'category': ing.category,
-            'quantity': formatQuantity(ing.quantity),
-            'unit': ing.unit,
-            'source': 'meal_plan',
-            'isChecked': false,
-            'createdAt': DateTime.now().millisecondsSinceEpoch,
-          });
-          ItemHistoryWriter.addToBatch(
-            batch,
-            _firestore,
-            hId,
+        planMeal(recipeId: recipeRef.id);
+        for (final ing in recipe.ingredients) {
+          addGrocery(
             name: ing.name,
             category: ing.category,
-            unit: ing.unit,
             quantity: formatQuantity(ing.quantity),
+            unit: ing.unit,
           );
         }
-        await batch.commit();
       } else if (customMeal != null && customMeal.trim().isNotEmpty) {
-        await _firestore
-            .collection('households')
-            .doc(hId)
-            .collection('meal_plans')
-            .doc(weekId)
-            .set({
-          'days': {
-            dayName: {
-              'dinner': {
-                'recipeId': null,
-                'directEntry': customMeal.trim(),
-              }
-            }
-          }
-        }, SetOptions(merge: true));
-
-        final mealBatch = _firestore.batch();
-        mealBatch.set(
-          _firestore.collection('households').doc(hId).collection('grocery_list').doc(),
-          {
-            'name': customMeal.trim(),
-            'category': 'Måltider',
-            'quantity': '1',
-            'unit': 'stk',
-            'source': 'meal_plan',
-            'isChecked': false,
-            'createdAt': DateTime.now().millisecondsSinceEpoch,
-          },
-        );
-        ItemHistoryWriter.addToBatch(
-          mealBatch,
-          _firestore,
-          hId,
-          name: customMeal.trim(),
-          category: 'Måltider',
-          unit: 'stk',
-          quantity: '1',
-        );
-        await mealBatch.commit();
+        planMeal(directEntry: customMeal.trim());
+        addGrocery(name: customMeal.trim(), category: 'Måltider', quantity: '1', unit: 'stk');
       }
 
+      await batch.commit();
+      saved = true;
+      if (!isSameUser()) return signedOut;
+
+      // Snapshottet med de nye felter er måske ikke nået frem endnu.
+      _latestUserData = {
+        ...?_latestUserData,
+        'householdId': hId,
+        'hasCompletedOnboarding': true,
+        'mealTypes': mealTypeKeys,
+      };
       state = state.copyWith(
         householdId: hId,
         householdName: householdName,
         adultsCount: adultsCount,
         childrenCount: childrenCount,
         preferences: preferences,
+        mealTypes: ordered,
         hasCompletedOnboarding: true,
         isLoading: false,
       );
+      return null;
     } catch (e) {
       developer.log('FEJL ved gennemførelse af onboarding', error: e, name: 'household_provider');
-      state = state.copyWith(isLoading: false, error: 'Kunne ikke gennemføre onboarding');
+      if (!isSameUser()) return signedOut;
+      state = state.copyWith(isLoading: false);
+      return 'Kunne ikke gemme din opsætning. Tjek din forbindelse, og prøv igen.';
+    } finally {
+      if (_onboardingInFlightFor == user.uid) _onboardingInFlightFor = null;
+      if (isSameUser()) {
+        if (!saved) {
+          // Det afviste batch kan stadig stå i det seneste snapshot; serverens
+          // tilbagerulning kommer først efter fejlen.
+          _latestUserData = userDataBefore;
+        } else if (_hasUserSnapshot) {
+          _applyUserData(_latestUserData);
+        }
+      }
     }
   }
 

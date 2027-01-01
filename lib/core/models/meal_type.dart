@@ -28,3 +28,11 @@ enum MealType {
     return parsed.isEmpty ? values : parsed;
   }
 }
+
+/// Måltidet brugerens første ret lægges i efter onboarding: aftensmad hvis den
+/// er valgt, ellers det første valgte i [MealType]-rækkefølge. Uden valg (kan
+/// ikke gemmes) svares aftensmad.
+MealType firstMealFor(Iterable<MealType> selected) {
+  if (selected.contains(MealType.dinner)) return MealType.dinner;
+  return MealType.values.where(selected.contains).firstOrNull ?? MealType.dinner;
+}
