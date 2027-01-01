@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/meal_type.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
 import '../profile/household_provider.dart';
+import 'meal_type_picker.dart';
 
 /// Lader brugeren vælge, hvilke måltider der vises i deres madplan — fx
 /// uden frokost, hvis de har frokostordning. Valget er personligt.
@@ -58,21 +59,7 @@ class _MealTypesSheetState extends ConsumerState<MealTypesSheet> {
             ),
           ),
           const SizedBox(height: 8),
-          for (final type in MealType.values)
-            SwitchListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 24),
-              secondary: Icon(type.icon, color: colorScheme.primary),
-              title: Text(type.label),
-              value: selected.contains(type),
-              // Det sidste valgte måltid kan ikke slås fra.
-              onChanged: selected.contains(type) && selected.length == 1
-                  ? null
-                  : (on) {
-                      final next = {...selected};
-                      on ? next.add(type) : next.remove(type);
-                      _save(next);
-                    },
-            ),
+          MealTypePicker(selected: selected, onChanged: _save),
           if (_error != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
