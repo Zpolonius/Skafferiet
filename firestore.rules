@@ -353,6 +353,30 @@ service cloud.firestore {
                          request.resource.data.createdAt == resource.data.createdAt;
       }
 
+      // Which meal-plan days have been subtracted from Køleskabet, and the
+      // dishes that can still be undone (MealDeductionLog). One shared doc.
+      match /pantry_state/{docId} {
+        // Judged by the server's clock: a phone set to next month must not
+        // mark the coming weeks as done for the whole household.
+        function notInFuture(day) {
+          return timestamp.date(int(day.split('-')[0]), int(day.split('-')[1]),
+                                int(day.split('-')[2])) <= request.time;
+        }
+
+        function validMealLog(d) {
+          return d.keys().hasOnly(['through', 'meals']) &&
+                 d.through is string &&
+                 d.through.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+                 notInFuture(d.through) &&
+                 d.meals is list && d.meals.size() <= 60;
+        }
+
+        allow read, delete: if isMember(householdId);
+        allow create, update: if isMember(householdId) &&
+                                 docId == 'meals' &&
+                                 validMealLog(request.resource.data);
+      }
+
       // ── Meal plans ─────────────────────────────────────────────────────────
       // Strictly isolated: only members of this household can read/write.
       match /meal_plans/{weekId} {
