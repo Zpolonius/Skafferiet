@@ -141,6 +141,7 @@ class AccountDeletionService {
     await _deleteAll(householdRef.collection('recurring_items'));
     await _deleteAll(householdRef.collection('item_history'));
     await _deleteAll(householdRef.collection('pantry_items'));
+    await _deleteAll(householdRef.collection('pantry_state'));
     await _deleteAll(
       householdRef.collection('board_notes'),
       // Uden ejerrettigheder må man kun slette sine egne sedler (firestore.rules).
