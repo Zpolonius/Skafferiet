@@ -60,12 +60,7 @@ QuickAddParse parseQuickAdd(
   final m = _quantityPrefix.firstMatch(text);
   if (m == null) return whole;
 
-  var numberText = m.group(1)!;
-  // "1.000" er tusind på dansk; "1.5" er stadig halvanden.
-  if (RegExp(r'^[1-9]\d{0,2}(\.\d{3})$').hasMatch(numberText)) {
-    numberText = numberText.replaceAll('.', '');
-  }
-  final number = parseDanishNumber(numberText);
+  final number = parseDanishQuantity(m.group(1)!);
   if (number == null || number <= 0) return whole;
   final quantity = formatDanishNumber(number, maxDecimals: 3);
   final spaced = m.group(2)!.isNotEmpty;

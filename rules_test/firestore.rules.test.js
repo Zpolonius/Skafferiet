@@ -451,6 +451,7 @@ describe('slet konto', () => {
       await setDoc(doc(s, 'households/HH_E/meal_plans/2026-09-28'), { days: {} });
       await setDoc(doc(s, 'households/HH_E/recurring_items/m1'), { name: 'Mælk' });
       await setDoc(doc(s, 'households/HH_E/item_history/mælk'), { name: 'Mælk' });
+      await setDoc(doc(s, 'households/HH_E/pantry_items/p1'), { name: 'Mælk' });
       await setDoc(doc(s, 'households/HH_E/board_notes/n1'), {
         type: 'text', authorId: 'zed', createdAt: 1, isPinned: false, text: 'Hej',
       });
@@ -477,6 +478,7 @@ describe('slet konto', () => {
     await assertSucceeds(deleteMatching(s, collection(s, 'households/HH_E/meal_plans')));
     await assertSucceeds(deleteMatching(s, collection(s, 'households/HH_E/recurring_items')));
     await assertSucceeds(deleteMatching(s, collection(s, 'households/HH_E/item_history')));
+    await assertSucceeds(deleteMatching(s, collection(s, 'households/HH_E/pantry_items')));
     await assertSucceeds(deleteMatching(s, collection(s, 'households/HH_E/board_notes')));
     await assertSucceeds(deleteMatching(s, query(collection(s, 'recipes'),
       where('householdId', '==', 'HH_E'))));

@@ -9,13 +9,15 @@ import '../../core/theme/theme_context.dart';
 class ItemSuggestionList extends StatelessWidget {
   final List<ItemHistoryEntry> suggestions;
   final ValueChanged<ItemHistoryEntry> onPick;
-  final ValueChanged<ItemHistoryEntry> onRemove;
+
+  /// Uden [onRemove] kan forslagene kun bruges (Køleskabet læser kun historikken).
+  final ValueChanged<ItemHistoryEntry>? onRemove;
 
   const ItemSuggestionList({
     super.key,
     required this.suggestions,
     required this.onPick,
-    required this.onRemove,
+    this.onRemove,
   });
 
   String _details(ItemHistoryEntry e) {
@@ -69,13 +71,14 @@ class ItemSuggestionList extends StatelessWidget {
                     ),
                   ),
                 ),
-                IconButton(
-                  onPressed: () => onRemove(e),
-                  icon: const Icon(Icons.close, size: 20),
-                  tooltip: 'Fjern forslag',
-                  constraints:
-                      const BoxConstraints(minWidth: 48, minHeight: 48),
-                ),
+                if (onRemove case final onRemove?)
+                  IconButton(
+                    onPressed: () => onRemove(e),
+                    icon: const Icon(Icons.close, size: 20),
+                    tooltip: 'Fjern forslag',
+                    constraints:
+                        const BoxConstraints(minWidth: 48, minHeight: 48),
+                  ),
               ],
             ),
         ],
