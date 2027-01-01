@@ -122,6 +122,11 @@ class _AddGroceryItemSheetState extends ConsumerState<AddGroceryItemSheet> {
     }
 
     if (!_repeat) {
+      // Uden en husstand er der intet sted at gemme varen: behold arket.
+      if (ref.read(householdProvider).householdId == null) {
+        setState(() => _error = householdLoadingMessage);
+        return;
+      }
       ref.read(groceryListProvider.notifier).addItem(
             GroceryItem(
               id: const Uuid().v4(),

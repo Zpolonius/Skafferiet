@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:skafferiet/core/models/item_history.dart';
 import 'package:skafferiet/core/theme/app_theme.dart';
+import 'package:skafferiet/features/grocery/grocery_defaults.dart';
 import 'package:skafferiet/features/grocery/grocery_provider.dart';
 import 'package:skafferiet/features/grocery/item_history_provider.dart';
 import 'package:skafferiet/features/grocery/quick_add_field.dart';
@@ -16,7 +17,7 @@ import 'package:skafferiet/shared/widgets/add_grocery_item_sheet.dart';
 class _Household extends StateNotifier<HouseholdState>
     with Mock
     implements HouseholdNotifier {
-  _Household() : super(HouseholdState(householdId: 'h1'));
+  _Household([String? id = 'h1']) : super(HouseholdState(householdId: id));
   // ignore: use_setters_to_change_properties
   void switchTo(String id) => state = HouseholdState(householdId: id);
 }
@@ -281,6 +282,37 @@ void main() {
     expect(find.text('Kunne ikke tilføje varen. Tjek din forbindelse.'),
         findsOneWidget);
     expect(textField(tester).controller!.text, isEmpty);
+  });
+
+  testWidgets('før husstanden er hentet, går varen ikke tabt i stilhed',
+      (tester) async {
+    container.dispose();
+    container = ProviderContainer(overrides: [
+      householdProvider.overrideWith((ref) => _Household(null)),
+      groceryListProvider
+          .overrideWith(() => GroceryListNotifier(firestore: fs)),
+      itemHistoryRepositoryProvider
+          .overrideWithValue(FirestoreItemHistoryRepository(firestore: fs)),
+    ]);
+    addTearDown(container.dispose);
+    await pumpField(tester);
+    await submit(tester, 'brød');
+    expect(textField(tester).controller!.text, 'brød');
+    expect(find.text('Brød er tilføjet'), findsNothing);
+    expect(find.text(householdLoadingMessage), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Flere valg'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Tilføj til liste'));
+    await tester.tap(find.text('Tilføj til liste'));
+    await tester.pumpAndSettle();
+    final sheet = find.byType(AddGroceryItemSheet);
+    expect(sheet, findsOneWidget, reason: 'arket bliver åbent');
+    expect(
+        find.descendant(of: sheet, matching: find.text(householdLoadingMessage)),
+        findsOneWidget);
+    expect(container.read(groceryListProvider).isLoading, isTrue,
+        reason: 'viser "henter", ikke "listen er tom"');
   });
 
   testWidgets('"Flere valg" for en kendt vare giver arket historikkens felter',

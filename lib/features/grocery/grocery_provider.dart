@@ -18,7 +18,8 @@ class GroceryListNotifier extends StreamNotifier<List<GroceryItem>> {
     final household = ref.watch(householdProvider);
     final householdId = household.householdId;
 
-    if (householdId == null) return Stream.value([]);
+    // Husstanden er ikke hentet endnu: bliv ved med at vise "henter", ikke "tom".
+    if (householdId == null) return const Stream.empty();
 
     return _firestore
         .collection('households')

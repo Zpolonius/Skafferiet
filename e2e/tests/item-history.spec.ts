@@ -13,6 +13,8 @@ test.describe('varehistorik og forslag (#28)', () => {
     const user = await seedHousehold();
     await login(page, user);
     await openTab(page, 'Indkøb');
+    // Husstanden er hentet, når listen vises (før det kan intet tilføjes).
+    await expect(flt(page, 'Indkøbslisten er tom')).toBeVisible();
 
     // 1. Tilføj "Hakket oksekød" i kategorien "Kød & Fisk".
     await page.getByRole('button', { name: 'Tilføj vare', exact: true }).click();
@@ -20,6 +22,10 @@ test.describe('varehistorik og forslag (#28)', () => {
     await page.getByRole('button', { name: 'Kød & Fisk', exact: true }).click();
     await page.getByRole('button', { name: 'Tilføj til liste', exact: true }).click();
     await expect(flt(page, 'Hakket oksekød')).toBeVisible();
+    // Skærmen er foran serveren: vent, til varen er gemt, før listen tømmes.
+    await expect
+      .poll(async () => (await readCollection(`households/${user.householdId}/grocery_list`)).length)
+      .toBe(1);
 
     // 2. Tøm listen – varen forsvinder, men historikken bliver.
     await page.getByRole('button', { name: /Vis menu|Show menu/ }).click();
