@@ -1,6 +1,6 @@
 import { test, expect, flt } from '../helpers/fixtures';
-import { danishWeekday, readMealSlot, seedHousehold, seedRecipe } from '../helpers/emulator';
-import { login, openTab, selectPlanDay, typeInto } from '../helpers/app';
+import { readMealSlot, seedHousehold, seedRecipe } from '../helpers/emulator';
+import { login, mealCard, openTab, pinClock, selectPlanDay, typeInto } from '../helpers/app';
 
 /**
  * #35: "Søg opskrifter" i Tilføj måltid finder også på ingredienser, tåler et
@@ -8,9 +8,7 @@ import { login, openTab, selectPlanDay, typeInto } from '../helpers/app';
  * måltid. Uret fastfryses som i de øvrige madplanstests.
  */
 async function setup(page: import('@playwright/test').Page) {
-  const now = new Date();
-  await page.clock.setFixedTime(now);
-  const weekday = danishWeekday(now);
+  const { now, weekday } = await pinClock(page);
   const user = await seedHousehold();
   await seedRecipe({
     id: 'r-thai',
@@ -24,7 +22,7 @@ async function setup(page: import('@playwright/test').Page) {
   await login(page, user);
   await openTab(page, 'Madplan');
   await selectPlanDay(page, weekday, now);
-  await flt(page, 'Tilføj aftensmad').click();
+  await mealCard(page, 'Aftensmad', 'Tilføj aftensmad').click();
   await flt(page, 'Søg opskrifter').click();
   return { now, weekday, user };
 }
@@ -38,7 +36,7 @@ test('søg på ingrediens med efterstillet mellemrum og læg opskriften i madpla
 
   await page.getByRole('button', { name: /Thai karry/ }).click();
   await expect(flt(page, 'Søg opskrifter')).toHaveCount(0);
-  await expect(flt(page, 'Thai karry')).toBeVisible();
+  await expect(mealCard(page, 'Aftensmad', 'Thai karry')).toBeVisible();
   await expect
     .poll(() => readMealSlot(user.householdId, weekday, 'dinner', now))
     .toEqual({ recipeId: 'r-thai', directEntry: null });
@@ -57,5 +55,5 @@ test('ingen træffere: Skriv som eget måltid fylder teksten ud og gemmer den', 
   await expect
     .poll(() => readMealSlot(user.householdId, weekday, 'dinner', now))
     .toEqual({ recipeId: null, directEntry: 'lasagne' });
-  await expect(flt(page, 'lasagne')).toBeVisible();
+  await expect(mealCard(page, 'Aftensmad', 'lasagne')).toBeVisible();
 });

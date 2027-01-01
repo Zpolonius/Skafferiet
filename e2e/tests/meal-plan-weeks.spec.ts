@@ -1,6 +1,6 @@
 import { test, expect, flt } from '../helpers/fixtures';
 import { readMealSlot, seedHousehold, seedMealPlan } from '../helpers/emulator';
-import { login, openTab, selectPlanDay, typeInto } from '../helpers/app';
+import { keepTokenValid, login, mealCard, openTab, selectPlanDay, typeInto } from '../helpers/app';
 
 /**
  * #56: en familie lavede madplanen søndag (sidste dag i ugen) og fandt den
@@ -12,12 +12,12 @@ const saturday = new Date(2026, 9, 17, 10, 0); // lørdag 17. okt. 2026 (uge 42)
 const thursday = new Date(2026, 9, 15, 12, 0); // torsdag 15. okt. 2026 (uge 42)
 
 async function addOwnMeal(page: import('@playwright/test').Page, text: string): Promise<void> {
-  await flt(page, 'Tilføj aftensmad').click();
+  await mealCard(page, 'Aftensmad', 'Tilføj aftensmad').click();
   // Uden opskrifter åbner arket på fanen "Eget måltid".
   await expect(flt(page, 'Tilføj eget måltid')).toBeVisible();
   await typeInto(page, 'Hvad skal I have at spise', text);
   await page.getByRole('button', { name: 'Gem måltid' }).click();
-  await expect(flt(page, text)).toBeVisible();
+  await expect(mealCard(page, 'Aftensmad', text)).toBeVisible();
 }
 
 test.describe('madplanens uger (#56)', () => {
@@ -26,6 +26,7 @@ test.describe('madplanens uger (#56)', () => {
 
     // Søndag: weekendhjælpen vises, og et måltid lægges (som brugerne gjorde) i "denne" uge.
     await page.clock.setFixedTime(sunday);
+    await keepTokenValid(page); // uret flyttes fire dage frem længere nede
     await login(page, user);
     await openTab(page, 'Madplan');
     await expect(flt(page, 'Uge 41, 5. til 11. oktober, denne uge')).toBeVisible();
@@ -63,7 +64,7 @@ test.describe('madplanens uger (#56)', () => {
     await expect(flt(page, '1 måltid kopieret')).toBeVisible();
     await expect(flt(page, 'Sidste uge havde')).toHaveCount(0);
     await selectPlanDay(page, 'Søndag', new Date(2026, 9, 18));
-    await expect(flt(page, 'Rugbrød æøå')).toBeVisible();
+    await expect(mealCard(page, 'Aftensmad', 'Rugbrød æøå')).toBeVisible();
     await expect
       .poll(() => readMealSlot(user.householdId, 'Søndag', 'dinner', thursday))
       .toEqual({ recipeId: null, directEntry: 'Rugbrød æøå' });
