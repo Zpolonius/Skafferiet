@@ -10,6 +10,15 @@ double? parseDanishNumber(String input) {
   return value;
 }
 
+/// Som [parseDanishNumber], men for en mængde: "1.000" er tusind på dansk.
+/// "1.5" er stadig halvanden.
+double? parseDanishQuantity(String input) {
+  final text = input.trim();
+  return parseDanishNumber(RegExp(r'^[1-9]\d{0,2}\.\d{3}$').hasMatch(text)
+      ? text.replaceAll('.', '')
+      : text);
+}
+
 /// Viser et tal på dansk uden overflødige decimaler: 400 → "400", 1.5 → "1,5".
 String formatDanishNumber(double value, {int maxDecimals = 1}) {
   var text = value.toStringAsFixed(maxDecimals);

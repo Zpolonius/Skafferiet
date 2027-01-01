@@ -329,6 +329,30 @@ service cloud.firestore {
                          request.resource.data.createdAt == resource.data.createdAt;
       }
 
+      // ── Køleskabet ─────────────────────────────────────────────────────────
+      // What the household has at home. Members only; limits match
+      // PantryItemLimits in lib/core/models/pantry_item.dart.
+      match /pantry_items/{itemId} {
+        function validPantryItem(d) {
+          return d.keys().hasOnly(['name', 'quantity', 'unit', 'category',
+                                   'createdAt', 'updatedAt']) &&
+                 d.name is string && d.name.size() >= 1 && d.name.size() <= 80 &&
+                 d.quantity is string && d.quantity.size() >= 1 && d.quantity.size() <= 10 &&
+                 (d.get('unit', null) == null ||
+                  (d.unit is string && d.unit.size() <= 20)) &&
+                 d.category is string && d.category.size() >= 1 && d.category.size() <= 40 &&
+                 d.createdAt is int &&
+                 d.updatedAt is int;
+        }
+
+        allow read, delete: if isMember(householdId);
+        allow create: if isMember(householdId) &&
+                         validPantryItem(request.resource.data);
+        allow update: if isMember(householdId) &&
+                         validPantryItem(request.resource.data) &&
+                         request.resource.data.createdAt == resource.data.createdAt;
+      }
+
       // ── Meal plans ─────────────────────────────────────────────────────────
       // Strictly isolated: only members of this household can read/write.
       match /meal_plans/{weekId} {
