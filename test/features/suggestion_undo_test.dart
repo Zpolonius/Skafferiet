@@ -66,16 +66,16 @@ void main() {
   final kaffeLastUsed = DateTime(2026, 5, 1, 12);
 
   Future<void> seed() async {
-    await doc('kaffe').set({
-      'name': 'Kaffe',
+    await doc('kaffepuder').set({
+      'name': 'Kaffepuder',
       'category': 'Kolonial',
       'unit': 'pk',
       'quantity': '2',
       'useCount': 7,
       'lastUsed': Timestamp.fromDate(kaffeLastUsed),
     });
-    await doc('kakao').set({
-      'name': 'Kakao',
+    await doc('kakaonibs').set({
+      'name': 'Kakaonibs',
       'category': 'Kolonial',
       'useCount': 3,
       'lastUsed': Timestamp.fromDate(DateTime(2026, 5, 2)),
@@ -156,7 +156,7 @@ void main() {
 
   /// Rækkefølgen af forslagene (top til bund).
   List<String> order(WidgetTester tester) {
-    final keys = ['kaffe', 'kakao']..sort((a, b) => tester
+    final keys = ['kaffepuder', 'kakaonibs']..sort((a, b) => tester
         .getTopLeft(suggestion(a))
         .dy
         .compareTo(tester.getTopLeft(suggestion(b)).dy));
@@ -170,25 +170,25 @@ void main() {
       await seed();
       await pumpQuickAdd(tester);
       await typeKa(tester);
-      expect(order(tester), ['kaffe', 'kakao']);
+      expect(order(tester), ['kaffepuder', 'kakaonibs']);
 
       await tester.tap(find.byTooltip('Fjern forslag').first);
       await tester.pump();
-      expect(suggestion('kaffe'), findsNothing);
+      expect(suggestion('kaffepuder'), findsNothing);
       expect(find.text('Forslag fjernet'), findsOneWidget);
       expect(find.text('Fortryd'), findsOneWidget);
       await tester.pumpAndSettle();
-      expect((await doc('kaffe').get()).exists, isFalse);
+      expect((await doc('kaffepuder').get()).exists, isFalse);
 
       await tester.pump(const Duration(milliseconds: 600));
 
       await tester.tap(find.text('Fortryd'));
       await tester.pump();
-      expect(suggestion('kaffe'), findsOneWidget);
+      expect(suggestion('kaffepuder'), findsOneWidget);
       await tester.pumpAndSettle();
-      expect(order(tester), ['kaffe', 'kakao']);
-      expect((await doc('kaffe').get()).data(), {
-        'name': 'Kaffe',
+      expect(order(tester), ['kaffepuder', 'kakaonibs']);
+      expect((await doc('kaffepuder').get()).data(), {
+        'name': 'Kaffepuder',
         'category': 'Kolonial',
         'unit': 'pk',
         'quantity': '2',
@@ -208,7 +208,7 @@ void main() {
       await tester.tap(find.byTooltip('Fjern forslag').first);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      expect(suggestion('kaffe'), findsNothing);
+      expect(suggestion('kaffepuder'), findsNothing);
       final text = find.text('Forslag fjernet');
       expect(text, findsOneWidget);
       // Tryktest: det øverste element på SnackBarens position er SnackBaren
@@ -220,24 +220,24 @@ void main() {
 
       await tester.tap(find.text('Fortryd'));
       await tester.pumpAndSettle();
-      expect(suggestion('kaffe'), findsOneWidget);
-      expect(order(tester), ['kaffe', 'kakao']);
-      expect((await doc('kaffe').get()).data()!['useCount'], 7);
+      expect(suggestion('kaffepuder'), findsOneWidget);
+      expect(order(tester), ['kaffepuder', 'kakaonibs']);
+      expect((await doc('kaffepuder').get()).data()!['useCount'], 7);
     });
   });
 
-  final kaffe = ItemHistoryEntry(
-    key: 'kaffe',
-    name: 'Kaffe',
+  final kaffepuder = ItemHistoryEntry(
+    key: 'kaffepuder',
+    name: 'Kaffepuder',
     category: 'Kolonial',
     unit: 'pk',
     quantity: '2',
     useCount: 7,
     lastUsed: DateTime(2026, 5, 1, 12),
   );
-  final kakao = ItemHistoryEntry(
-    key: 'kakao',
-    name: 'Kakao',
+  final kakaonibs = ItemHistoryEntry(
+    key: 'kakaonibs',
+    name: 'Kakaonibs',
     category: 'Kolonial',
     useCount: 3,
     lastUsed: DateTime(2026, 5, 2),
@@ -247,14 +247,14 @@ void main() {
     testWidgets(
         'offline: fjern og fortryd opdaterer skærmen med det samme uden at '
         'vente på serveren', (tester) async {
-      final repo = _OfflineRepo([kaffe, kakao]);
+      final repo = _OfflineRepo([kaffepuder, kakaonibs]);
       makeContainer(repo);
       await pumpQuickAdd(tester);
       await typeKa(tester);
 
       await tester.tap(find.byTooltip('Fjern forslag').first);
       await tester.pump();
-      expect(suggestion('kaffe'), findsNothing);
+      expect(suggestion('kaffepuder'), findsNothing);
       expect(find.text('Forslag fjernet'), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsNothing);
 
@@ -262,9 +262,9 @@ void main() {
 
       await tester.tap(find.text('Fortryd'));
       await tester.pump();
-      expect(suggestion('kaffe'), findsOneWidget);
-      expect(order(tester), ['kaffe', 'kakao']);
-      expect(repo.removed, ['kaffe']);
+      expect(suggestion('kaffepuder'), findsOneWidget);
+      expect(order(tester), ['kaffepuder', 'kakaonibs']);
+      expect(repo.removed, ['kaffepuder']);
       expect(repo.restores, 1);
       expect(find.byType(CircularProgressIndicator), findsNothing);
       // Ingen fejlbesked mens serveren tier.
@@ -273,20 +273,20 @@ void main() {
 
     testWidgets('mislykkes sletningen, er forslaget tilbage og SnackBaren væk',
         (tester) async {
-      final repo = _OfflineRepo([kaffe, kakao])..failRemove = true;
+      final repo = _OfflineRepo([kaffepuder, kakaonibs])..failRemove = true;
       makeContainer(repo);
       await pumpQuickAdd(tester);
       await typeKa(tester);
 
       await tester.tap(find.byTooltip('Fjern forslag').first);
       await tester.pumpAndSettle();
-      expect(suggestion('kaffe'), findsOneWidget);
+      expect(suggestion('kaffepuder'), findsOneWidget);
       expect(find.text('Forslag fjernet'), findsNothing);
     });
 
     testWidgets('mislykkes fortryd, vises "Kunne ikke fortryde" med Prøv igen',
         (tester) async {
-      final repo = _OfflineRepo([kaffe, kakao])
+      final repo = _OfflineRepo([kaffepuder, kakaonibs])
         ..hang = false
         ..failRestore = true;
       makeContainer(repo);
@@ -301,18 +301,18 @@ void main() {
       expect(find.text('Kunne ikke fortryde. Prøv igen.'), findsOneWidget);
       expect(find.text('Prøv igen'), findsOneWidget);
       // Forslaget blev ikke gemt, så det vises ikke som om det var det.
-      expect(suggestion('kaffe'), findsNothing);
+      expect(suggestion('kaffepuder'), findsNothing);
 
       repo.failRestore = false;
       await tester.pump(const Duration(milliseconds: 600));
       await tester.tap(find.text('Prøv igen'));
       await tester.pumpAndSettle();
       expect(repo.restores, 2);
-      expect(suggestion('kaffe'), findsOneWidget);
+      expect(suggestion('kaffepuder'), findsOneWidget);
     });
 
     testWidgets('et nyt × erstatter den forrige SnackBar', (tester) async {
-      final repo = _OfflineRepo([kaffe, kakao]);
+      final repo = _OfflineRepo([kaffepuder, kakaonibs]);
       makeContainer(repo);
       await pumpQuickAdd(tester);
       await typeKa(tester);
@@ -328,7 +328,7 @@ void main() {
 
     testWidgets('i arket: mislykket fortryd vises synligt i arket',
         (tester) async {
-      final repo = _OfflineRepo([kaffe, kakao])
+      final repo = _OfflineRepo([kaffepuder, kakaonibs])
         ..hang = false
         ..failRestore = true;
       makeContainer(repo);
@@ -364,9 +364,9 @@ void main() {
       await seed();
       final newer = Timestamp.fromDate(DateTime(2026, 6, 1));
       await removeAndUndo(tester, between: () async {
-        // En anden i husstanden køber kaffe igen: ny post med useCount 1.
-        await doc('kaffe').set({
-          'name': 'Kaffe',
+        // En anden i husstanden køber kaffepuder igen: ny post med useCount 1.
+        await doc('kaffepuder').set({
+          'name': 'Kaffepuder',
           'category': 'Kolonial',
           'unit': 'g',
           'quantity': '500',
@@ -374,7 +374,7 @@ void main() {
           'lastUsed': newer,
         });
       });
-      final d = (await doc('kaffe').get()).data()!;
+      final d = (await doc('kaffepuder').get()).data()!;
       expect(d['useCount'], 8); // 1 (ny) + 7 (fortrudt), aldrig under 7
       expect(d['lastUsed'], newer);
       // Den nyere enhed/mængde bevares.
@@ -385,14 +385,14 @@ void main() {
         (tester) async {
       await seed();
       await removeAndUndo(tester, between: () async {
-        await doc('kaffe').set({
-          'name': 'Kaffe',
+        await doc('kaffepuder').set({
+          'name': 'Kaffepuder',
           'category': 'Kolonial',
           'useCount': 1,
           'lastUsed': Timestamp.fromDate(DateTime(2020)),
         });
       });
-      final d = (await doc('kaffe').get()).data()!;
+      final d = (await doc('kaffepuder').get()).data()!;
       expect(d['lastUsed'], Timestamp.fromDate(kaffeLastUsed));
       expect(d['useCount'], 8);
     });
@@ -400,15 +400,15 @@ void main() {
     testWidgets(
         'gammel post med ekstra felt og uden unit/quantity: efter fjern + '
         'fortryd er den en gyldig post med de seks felter', (tester) async {
-      await doc('kaffe').set({
-        'name': 'Kaffe',
+      await doc('kaffepuder').set({
+        'name': 'Kaffepuder',
         'category': 'Kolonial',
         'useCount': 4,
         'lastUsed': Timestamp.fromDate(kaffeLastUsed),
         'legacyField': 'gammelt',
       });
       await removeAndUndo(tester);
-      final d = (await doc('kaffe').get()).data()!;
+      final d = (await doc('kaffepuder').get()).data()!;
       expect(d.keys.toSet(),
           {'name', 'category', 'unit', 'quantity', 'useCount', 'lastUsed'});
       expect((d['unit'], d['quantity']), (null, null));
@@ -419,10 +419,10 @@ void main() {
     testWidgets(
         'post uden useCount og lastUsed fås tilbage som gyldig post '
         '(useCount 1, lastUsed nu)', (tester) async {
-      await doc('kaffe').set({'name': 'Kaffe', 'category': 'Kolonial'});
+      await doc('kaffepuder').set({'name': 'Kaffepuder', 'category': 'Kolonial'});
       final before = DateTime.now().subtract(const Duration(seconds: 1));
       await removeAndUndo(tester);
-      final d = (await doc('kaffe').get()).data()!;
+      final d = (await doc('kaffepuder').get()).data()!;
       expect(d['useCount'], 1);
       expect(d['lastUsed'], isA<Timestamp>());
       expect((d['lastUsed'] as Timestamp).toDate().isAfter(before), isTrue);
@@ -460,7 +460,7 @@ void main() {
 
     testWidgets('SnackBaren flyttes til roden, vises én gang og Fortryd virker',
         (tester) async {
-      final repo = _OfflineRepo([kaffe, kakao])..hang = false;
+      final repo = _OfflineRepo([kaffepuder, kakaonibs])..hang = false;
       makeContainer(repo);
       await removeThenClose(tester);
       expect(find.text('Forslag fjernet'), findsOneWidget);
@@ -474,7 +474,7 @@ void main() {
     testWidgets(
         'fejler fortryd fra den flyttede SnackBar, vises beskeden i '
         'roden med Prøv igen', (tester) async {
-      final repo = _OfflineRepo([kaffe, kakao])
+      final repo = _OfflineRepo([kaffepuder, kakaonibs])
         ..hang = false
         ..failRestore = true;
       makeContainer(repo);
@@ -494,7 +494,7 @@ void main() {
     testWidgets(
         'en bekræftelse i roden skjules ikke; den flyttede SnackBar køes bag '
         'den og Fortryd virker bagefter', (tester) async {
-      final repo = _OfflineRepo([kaffe, kakao])..hang = false;
+      final repo = _OfflineRepo([kaffepuder, kakaonibs])..hang = false;
       makeContainer(repo);
       await pumpSheet(tester);
       await typeKa(tester);
@@ -522,7 +522,7 @@ void main() {
     });
 
     testWidgets('allerede fortrudt: flyttes ikke igen', (tester) async {
-      final repo = _OfflineRepo([kaffe, kakao]);
+      final repo = _OfflineRepo([kaffepuder, kakaonibs]);
       makeContainer(repo);
       await removeThenClose(tester, undoFirst: true);
       expect(find.text('Forslag fjernet'), findsNothing);
@@ -531,7 +531,7 @@ void main() {
 
     testWidgets('afvist sletning efter lukning fjerner den flyttede SnackBar',
         (tester) async {
-      final repo = _OfflineRepo([kaffe, kakao]);
+      final repo = _OfflineRepo([kaffepuder, kakaonibs]);
       makeContainer(repo);
       await removeThenClose(tester);
       expect(find.text('Forslag fjernet'), findsOneWidget);
@@ -543,7 +543,7 @@ void main() {
 
   test('fejlet fortryd fjerner ikke en post der allerede er på listen igen',
       () async {
-    final repo = _OfflineRepo([kaffe])
+    final repo = _OfflineRepo([kaffepuder])
       ..hang = false
       ..failRestore = true;
     makeContainer(repo);
@@ -552,9 +552,9 @@ void main() {
     await container.read(itemHistoryProvider.future);
     // Posten er allerede på listen (tilføjet igen af en anden).
     await expectLater(
-        container.read(itemHistoryProvider.notifier).restore(kaffe),
+        container.read(itemHistoryProvider.notifier).restore(kaffepuder),
         throwsException);
     expect(container.read(itemHistoryProvider).value!.map((e) => e.key),
-        ['kaffe']);
+        ['kaffepuder']);
   });
 }

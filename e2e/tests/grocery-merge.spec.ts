@@ -29,17 +29,17 @@ test.describe('sammenlægning på indkøbslisten (#75)', () => {
     await openTab(page, 'Indkøb');
     await expect(flt(page, 'Indkøbslisten er tom')).toBeVisible();
 
-    // Arkets standard er 1 stk.
+    // "Mælk" er en standardvare, så arket udfylder 1 l.
     const addMilk = async () => {
       await page.getByRole('button', { name: 'Tilføj vare', exact: true }).click();
       await typeInto(page, 'Hvad skal du bruge? (f.eks. Mælk)', 'Mælk');
       await page.getByRole('button', { name: 'Tilføj til liste', exact: true }).click();
     };
     await addMilk();
-    await expect.poll(() => lines(user.householdId)).toEqual([['Mælk', '1', 'stk']]);
+    await expect.poll(() => lines(user.householdId)).toEqual([['Mælk', '1', 'l']]);
     await addMilk();
 
-    await expect.poll(() => lines(user.householdId)).toEqual([['Mælk', '2', 'stk']]);
+    await expect.poll(() => lines(user.householdId)).toEqual([['Mælk', '2', 'l']]);
     await expect.poll(() => useCounts(user.householdId)).toEqual({ Mælk: 2 });
   });
 

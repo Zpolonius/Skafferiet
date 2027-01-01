@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import '../../core/models/item_history.dart';
 import '../../core/theme/theme_context.dart';
 
-/// Forslag fra husstandens varehistorik under et navnefelt (i "Tilføj vare"
-/// og i hurtig-tilføj-feltet). Hver række er mindst
+/// Forslag fra husstandens varehistorik og standardvarerne under et navnefelt
+/// (i "Tilføj vare" og i hurtig-tilføj-feltet). Hver række er mindst
 /// 48 dp høj og har en separat "Fjern forslag"-knap, så en stavefejl kan
-/// fjernes for altid.
+/// fjernes for altid (standardvarer kan ikke fjernes).
 class ItemSuggestionList extends StatelessWidget {
   final List<ItemHistoryEntry> suggestions;
   final ValueChanged<ItemHistoryEntry> onPick;
@@ -42,7 +42,8 @@ class ItemSuggestionList extends StatelessWidget {
                 Expanded(
                   child: Semantics(
                     button: true,
-                    label: 'Brug tidligere vare: ${e.name}, ${_details(e)}',
+                    label: '${e.fromCatalog ? 'Brug vare' : 'Brug tidligere vare'}'
+                        ': ${e.name}, ${_details(e)}',
                     excludeSemantics: true,
                     child: InkWell(
                       onTap: () => onPick(e),
@@ -71,7 +72,7 @@ class ItemSuggestionList extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (onRemove case final onRemove?)
+                if (onRemove case final onRemove? when !e.fromCatalog)
                   IconButton(
                     onPressed: () => onRemove(e),
                     icon: const Icon(Icons.close, size: 20),

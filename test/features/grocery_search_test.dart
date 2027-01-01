@@ -189,7 +189,7 @@ void main() {
       await seed('Mælk', 'Mejeri');
       await pump(tester);
       await type(tester, '2 l MÆLK');
-      expect(find.text('"MÆLK" står allerede på listen'), findsOneWidget);
+      expect(find.text('"Mælk" står allerede på listen'), findsOneWidget);
       expect(addRow, findsNothing);
       await done(tester);
       expect(await names(), ['Mælk']);
@@ -276,12 +276,12 @@ void main() {
       await type(tester, '2 pk rugbrød');
       expect(find.text('Står ikke på listen endnu.'), findsOneWidget);
       expect(find.text('Tilføj "Rugbrød"'), findsOneWidget);
-      expect(find.text('2 pk · Andet'), findsOneWidget);
+      expect(find.text('2 pk · Brød'), findsOneWidget);
       expect(
           tester.getSemantics(
               find.bySemanticsLabel(RegExp('Tilføj Rugbrød til'))),
           containsSemantics(
-              label: 'Tilføj Rugbrød til listen, 2 pk · Andet',
+              label: 'Tilføj Rugbrød til listen, 2 pk · Brød',
               isButton: true,
               hasTapAction: true));
 

@@ -22,12 +22,12 @@ import 'suggestion_removal.dart';
 
 /// Feltet øverst på indkøbslisten, der både søger og tilføjer. Mens man
 /// skriver, filtrerer skærmen listen (se `grocery_search.dart`); står varen der
-/// ikke, vises forslag fra historikken. Enter eller rækken "Tilføj …" lægger
-/// varen på listen med det samme (med Fortryd) – og feltet er klar til den
-/// næste. Finder søgningen en vare på listen, lukker Enter kun tastaturet, så
+/// ikke, vises forslag fra historikken og standardvarerne. Enter eller rækken
+/// "Tilføj …" lægger varen på listen med det samme (med Fortryd) – og feltet er
+/// klar til den næste. Finder søgningen en vare på listen, lukker Enter kun tastaturet, så
 /// en halv søgning ikke bliver til en vare. "2 l mælk"
-/// læses som mængde + enhed + navn. Kendes varen fra husstandens historik, får
-/// den sin kategori, ellers "Andet". "Flere valg" åbner det fulde ark.
+/// læses som mængde + enhed + navn. Kendes varen (historik eller standardvare),
+/// får den sin kategori, ellers "Andet". "Flere valg" åbner det fulde ark.
 class QuickAddField extends ConsumerStatefulWidget {
   /// Ejes af skærmen, så den kan filtrere listen på teksten.
   final TextEditingController controller;
@@ -48,8 +48,7 @@ class _QuickAddFieldState extends ConsumerState<QuickAddField> {
     super.dispose();
   }
 
-  List<ItemHistoryEntry> get _history =>
-      ref.read(itemHistoryProvider).valueOrNull ?? const [];
+  List<ItemHistoryEntry> get _known => ref.read(knownItemsProvider);
 
   /// Fanger messengeren nu, så et sent svar ikke slår op i en afmonteret
   /// kontekst.
@@ -155,7 +154,7 @@ class _QuickAddFieldState extends ConsumerState<QuickAddField> {
       _focus.requestFocus();
       return;
     }
-    final item = resolveQuickAdd(text, _history);
+    final item = resolveQuickAdd(text, _known);
     if (item == null) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(
         content:
@@ -168,19 +167,21 @@ class _QuickAddFieldState extends ConsumerState<QuickAddField> {
   }
 
   Future<void> _openFullSheet() async {
-    // Samme regler som Enter: et kendt navn får historikkens stavemåde,
-    // kategori, enhed og mængde med ind i arket.
-    final item = resolveQuickAdd(_controller.text, _history);
+    // Samme navn som Enter ville give. Kun det, brugeren selv skrev af mængde
+    // og enhed, sendes med; resten udfylder arket fra den kendte vare.
+    final known = _known;
+    final item = resolveQuickAdd(_controller.text, known);
+    final wholeKey = itemHistoryKey(_controller.text);
+    // "2 minutes nudler" er et navn: så er intet skrevet som mængde.
+    final wholeIsName = known.any((e) => e.key == wholeKey);
     final parsed = parseQuickAdd(_controller.text);
     final added = await showAppBottomSheet<bool>(
       context: context,
       builder: (_) => AddGroceryItemSheet(
         initialName: item?.name ?? parsed.name,
-        initialQuantity: item?.quantity ?? parsed.quantity,
-        initialUnit: item?.unit ?? parsed.unit,
-        initialCategory: item != null && item.known
-            ? item.category
-            : quickAddFallbackCategory,
+        initialQuantity: wholeIsName ? null : parsed.quantity,
+        initialUnit: wholeIsName ? null : parsed.unit,
+        initialCategory: quickAddFallbackCategory,
       ),
     );
     if (added == true && mounted) _clearAndKeepFocus();
@@ -188,16 +189,15 @@ class _QuickAddFieldState extends ConsumerState<QuickAddField> {
 
   @override
   Widget build(BuildContext context) {
-    final history = ref.watch(itemHistoryProvider).valueOrNull ??
-        const <ItemHistoryEntry>[];
+    final known = ref.watch(knownItemsProvider);
     final parsed = parseQuickAdd(_controller.text);
     final query = grocerySearchQuery(_controller.text);
     final onList = ref.watch(groceryListProvider.select(
         (items) => isOnGroceryList(items.valueOrNull ?? const [], query)));
     final suggestions = onList
         ? const <ItemHistoryEntry>[]
-        : suggestItems(history, parsed.name);
-    final newItem = resolveQuickAdd(_controller.text, history);
+        : suggestItems(known, parsed.name);
+    final newItem = resolveQuickAdd(_controller.text, known);
     final alreadyOnList = ref.watch(groceryListProvider.select((items) =>
         newItem != null &&
         isExactlyOnGroceryList(items.valueOrNull ?? const [], newItem.name)));

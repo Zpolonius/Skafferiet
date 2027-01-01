@@ -53,7 +53,7 @@ async function clickFortryd(page: Page) {
     return;
   }
   // force: SnackBarens nod ligger over teksten og "opsnapper" trykket (det er meningen).
-  await flt(page, 'Forslag fjernet').click({ force: true });
+  await flt(page, 'Forslag nulstillet').click({ force: true });
 }
 
 async function expectKaffeRestored(householdId: string) {
@@ -88,7 +88,7 @@ test.describe('fortryd fjernet forslag (#47)', () => {
 
     await page.getByRole('button', { name: 'Fjern forslag' }).first().click();
     await expect(suggestion(page, 'Kaffe')).toHaveCount(0);
-    await expect(flt(page, 'Forslag fjernet')).toBeVisible();
+    await expect(flt(page, 'Forslag nulstillet')).toBeVisible();
     await expect
       .poll(async () => (await readCollection(`households/${user.householdId}/item_history`)).map((h) => h.id))
       .toEqual(['kakao']);
@@ -99,7 +99,7 @@ test.describe('fortryd fjernet forslag (#47)', () => {
     await expectKaffeRestored(user.householdId);
   });
 
-  test('Tilføj vare-arket: SnackBaren "Forslag fjernet" vises over arket (ikke bag barrieren)', async ({ page }) => {
+  test('Tilføj vare-arket: SnackBaren vises over arket (ikke bag barrieren)', async ({ page }) => {
     const user = await seedHousehold();
     await seedHistory(user.householdId);
     await login(page, user);
@@ -115,7 +115,7 @@ test.describe('fortryd fjernet forslag (#47)', () => {
     expect(await suggestionOrder(page)).toEqual(['Kakao']);
     // SnackBaren ligger i et eget overlay øverst, uden for arkets semantik-
     // dialog, og er altså ikke gemt bag arkets barriere.
-    const snack = flt(page, 'Forslag fjernet');
+    const snack = flt(page, 'Forslag nulstillet');
     await expect(snack).toBeVisible();
     const box = await snack.boundingBox();
     const sheetTop = await page.getByRole('button', { name: 'Luk' }).boundingBox();

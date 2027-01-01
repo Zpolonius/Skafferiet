@@ -60,8 +60,9 @@ test.describe('hurtig-tilføj på indkøbslisten (#33)', () => {
     const items = await groceries(user.householdId);
     const milk = items.find((i) => i.name === 'Mælk');
     const bread = items.find((i) => i.name === 'Brød');
-    expect(milk).toMatchObject({ quantity: '2', unit: 'l', category: 'Andet', source: 'manual' });
-    expect(bread).toMatchObject({ quantity: '1', unit: 'stk', category: 'Andet', source: 'manual' });
+    // Husstanden har ingen historik: kategorien kommer fra standardvarerne.
+    expect(milk).toMatchObject({ quantity: '2', unit: 'l', category: 'Mejeri', source: 'manual' });
+    expect(bread).toMatchObject({ quantity: '1', unit: 'stk', category: 'Brød', source: 'manual' });
 
     // Historikken er skrevet, og knappen nederst findes stadig.
     await expect
