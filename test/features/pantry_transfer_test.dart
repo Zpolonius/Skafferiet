@@ -316,6 +316,20 @@ void main() {
       expect(button, findsOneWidget);
     });
 
+    testWidgets('alle afkrydsede varer flyttes, også dem en søgning skjuler',
+        (tester) async {
+      await grocery('a', 'Mælk', '1', 'l');
+      await grocery('b', 'Smør', '1', 'stk');
+      await pump(tester);
+      await tester.enterText(find.byType(TextField).first, 'mælk');
+      await tester.pumpAndSettle();
+      expect(find.text('Smør'), findsNothing);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(await amounts('pantry_items'), hasLength(2));
+      expect(await checked(), isEmpty);
+    });
+
     testWidgets('offline sker der intet, og brugeren får besked',
         (tester) async {
       await grocery('a', 'Mælk', '1', 'l');
