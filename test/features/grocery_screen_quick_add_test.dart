@@ -24,7 +24,7 @@ class _Auth extends StateNotifier<AuthState> with Mock implements AuthNotifier {
 
 void main() {
   testWidgets(
-      'indkøbslisten har hurtig-tilføj i stedet for det døde søgefelt, og '
+      'indkøbslisten har ét felt til at søge og tilføje, og '
       'knappen "Tilføj vare" er bevaret', (tester) async {
     final fs = FakeFirebaseFirestore();
     await tester.binding.setSurfaceSize(const Size(360, 800));
@@ -45,9 +45,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(QuickAddField), findsOneWidget);
-    expect(find.text('Tilføj vare…'), findsOneWidget);
-    expect(find.text('Søg i din indkøbsliste...'), findsNothing);
-    expect(find.byIcon(Icons.search), findsNothing);
+    expect(find.text('Søg eller tilføj vare…'), findsOneWidget);
     expect(find.widgetWithText(FloatingActionButton, 'Tilføj vare'),
         findsOneWidget);
 

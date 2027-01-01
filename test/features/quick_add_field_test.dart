@@ -45,15 +45,18 @@ void main() {
   Future<void> pumpField(WidgetTester tester, {double width = 360}) async {
     await tester.binding.setSurfaceSize(Size(width, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
     await tester.pumpWidget(UncontrolledProviderScope(
       container: container,
       child: MaterialApp(
         theme: AppTheme.lightTheme,
-        home: const Scaffold(
+        home: Scaffold(
           body: SafeArea(
             child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: 20),
-              child: SingleChildScrollView(child: QuickAddField()),
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: SingleChildScrollView(
+                  child: QuickAddField(controller: controller)),
             ),
           ),
         ),
@@ -74,15 +77,13 @@ void main() {
   Future<List<Map<String, dynamic>>> stored() async =>
       (await groceries().get()).docs.map((d) => d.data()).toList();
 
-  testWidgets('har pladsholder, add-ikon og skærmlæser-label', (tester) async {
+  testWidgets('har pladsholder, søge-ikon og skærmlæser-label', (tester) async {
     await pumpField(tester);
-    expect(find.text('Tilføj vare…'), findsOneWidget);
-    expect(find.byIcon(Icons.add), findsOneWidget);
-    expect(find.byIcon(Icons.search), findsNothing);
-    expect(find.bySemanticsLabel(RegExp('Tilføj vare')), findsWidgets);
-    // Præcis én gang (ikke "Tilføj vare, Tilføj vare…").
+    expect(find.text('Søg eller tilføj vare…'), findsOneWidget);
+    expect(find.byIcon(Icons.search), findsOneWidget);
+    // Præcis én gang (label og pladsholder læses ikke begge op).
     final node = tester.getSemantics(field());
-    expect(node.label, 'Tilføj vare');
+    expect(node.label, 'Søg eller tilføj vare');
   });
 
   testWidgets('Enter tilføjer varen, tømmer feltet og beholder fokus',
@@ -130,11 +131,11 @@ void main() {
     expect(textField(tester).focusNode!.hasFocus, isTrue);
   });
 
-  testWidgets('tilføj-knappen tilføjer også og beholder fokus', (tester) async {
+  testWidgets('rækken "Tilføj …" tilføjer også og beholder fokus', (tester) async {
     await pumpField(tester);
     await tester.enterText(field(), 'æg');
     await tester.pump();
-    await tester.tap(find.byTooltip('Tilføj'));
+    await tester.tap(find.byKey(const ValueKey('quick_add_row')));
     await tester.pumpAndSettle();
     expect((await stored()).single['name'], 'Æg');
     expect(textField(tester).controller!.text, isEmpty);
@@ -162,6 +163,10 @@ void main() {
       (tester) async {
     await pumpField(tester);
     await submit(tester, '2 l mælk');
+    // Købt: først derefter kan den komme på listen igen.
+    final first = (await groceries().get()).docs.single;
+    await first.reference.update({'isChecked': true});
+    await tester.pumpAndSettle();
     await submit(tester, 'mælk');
     final milk = (await stored()).where((i) => i['name'] == 'Mælk').toList();
     expect(milk, hasLength(2));
@@ -497,5 +502,7 @@ class _ErrorRepo implements ItemHistoryRepository {
 class _FailingGroceryList extends GroceryListNotifier {
   _FailingGroceryList({super.firestore});
   @override
-  Future<void> addItem(item) async => throw Exception('offline');
+  ({Future<void> saved, Future<void> Function() undo}) addItemWithUndo(item,
+          {required bool known}) =>
+      (saved: Future<void>.error(Exception('offline')), undo: () async {});
 }

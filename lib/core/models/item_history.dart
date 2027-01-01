@@ -73,10 +73,29 @@ class ItemHistoryEntry {
   }
 }
 
-String _normalizeQuery(String s) =>
+/// Et varenavn eller en søgning, klar til sammenligning: små bogstaver og
+/// enkelt mellemrum.
+String normalizeItemQuery(String s) =>
     s.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
 
 final _wordSeparator = RegExp(r'[\s\-/,.()]+');
+
+/// Begynder et af ordene i [name] med [query]? `hak` og `oks` passer begge på
+/// `Hakket oksekød`, uanset store/små bogstaver.
+bool matchesWordStart(String name, String query) {
+  final q = normalizeItemQuery(query);
+  final n = normalizeItemQuery(name);
+  final words = n.split(_wordSeparator).where((w) => w.isNotEmpty);
+  // Søgningen kan række over flere ord ("hakket ok"), så hvert ordstart
+  // sammenlignes med resten af navnet derfra.
+  var offset = 0;
+  for (final word in words) {
+    final start = n.indexOf(word, offset);
+    offset = start + word.length;
+    if (n.substring(start).startsWith(q)) return true;
+  }
+  return false;
+}
 
 /// Op til [limit] forslag til det brugeren har skrevet. Matcher på starten af
 /// et ord (`hak` og `oks` finder begge `Hakket oksekød`), uanset store/små
@@ -87,24 +106,11 @@ List<ItemHistoryEntry> suggestItems(
   String query, {
   int limit = ItemHistoryLimits.maxSuggestions,
 }) {
-  final q = _normalizeQuery(query);
+  final q = normalizeItemQuery(query);
   if (q.isEmpty) return const [];
 
-  bool matches(ItemHistoryEntry e) {
-    final name = _normalizeQuery(e.name);
-    if (name == q) return false;
-    final words =
-        name.split(_wordSeparator).where((w) => w.isNotEmpty).toList();
-    // Søgningen kan række over flere ord ("hakket ok"), så hvert ordstart
-    // sammenlignes med resten af navnet derfra.
-    var offset = 0;
-    for (final word in words) {
-      final start = name.indexOf(word, offset);
-      offset = start + word.length;
-      if (name.substring(start).startsWith(q)) return true;
-    }
-    return false;
-  }
+  bool matches(ItemHistoryEntry e) =>
+      normalizeItemQuery(e.name) != q && matchesWordStart(e.name, q);
 
   final hits = entries.where(matches).toList()
     ..sort((a, b) {
