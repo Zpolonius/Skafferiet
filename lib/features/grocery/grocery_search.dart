@@ -35,3 +35,11 @@ List<GroceryItem> searchGroceryItems(List<GroceryItem> items, String query) =>
 bool isOnGroceryList(Iterable<GroceryItem> items, String query) =>
     query.isNotEmpty &&
     items.any((i) => !i.isChecked && matchesWordStart(i.name, query));
+
+/// Står præcis [name] allerede uafkrydset på listen (uanset store/små
+/// bogstaver og mellemrum)? Så skal den ikke tilføjes én gang til.
+bool isExactlyOnGroceryList(Iterable<GroceryItem> items, String name) {
+  final key = itemHistoryKey(name);
+  return key != null &&
+      items.any((i) => !i.isChecked && itemHistoryKey(i.name) == key);
+}

@@ -21,7 +21,9 @@ import 'suggestion_removal.dart';
 /// Feltet øverst på indkøbslisten, der både søger og tilføjer. Mens man
 /// skriver, filtrerer skærmen listen (se `grocery_search.dart`); står varen der
 /// ikke, vises forslag fra historikken. Enter eller rækken "Tilføj …" lægger
-/// varen på listen med det samme – og feltet er klar til den næste. "2 l mælk"
+/// varen på listen med det samme (med Fortryd) – og feltet er klar til den
+/// næste. Finder søgningen en vare på listen, lukker Enter kun tastaturet, så
+/// en halv søgning ikke bliver til en vare. "2 l mælk"
 /// læses som mængde + enhed + navn. Kendes varen fra husstandens historik, får
 /// den sin kategori, ellers "Andet". "Flere valg" åbner det fulde ark.
 class QuickAddField extends ConsumerStatefulWidget {
@@ -81,7 +83,9 @@ class _QuickAddFieldState extends ConsumerState<QuickAddField> {
   /// offline); en fejl vises bagefter som en SnackBar.
   void _add(QuickAddItem item) {
     final messenger = ScaffoldMessenger.maybeOf(context);
-    final future = ref.read(groceryListProvider.notifier).addItem(
+    final errorColor = context.colors.error;
+    final (:saved, :undo) =
+        ref.read(groceryListProvider.notifier).addItemWithUndo(
           GroceryItem(
             id: const Uuid().v4(),
             name: item.name,
@@ -91,15 +95,50 @@ class _QuickAddFieldState extends ConsumerState<QuickAddField> {
             source: GroceryItem.sourceManual,
             createdAt: DateTime.now(),
           ),
+          known: item.known,
         );
     HapticFeedback.selectionClick();
     _clearAndKeepFocus();
-    unawaited(future.catchError((Object e) {
-      developer.log('Kunne ikke tilføje vare', error: e, name: 'quick_add');
-      messenger?.showSnackBar(const SnackBar(
-        content: Text('Kunne ikke tilføje varen. Tjek din forbindelse.'),
+
+    void showError(String message) {
+      if (messenger == null || !messenger.mounted) return;
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text(message),
+          backgroundColor: errorColor,
+          behavior: SnackBarBehavior.floating,
+        ));
+    }
+
+    messenger
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text('${item.name} er tilføjet'),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 4),
+        action: SnackBarAction(
+          label: 'Fortryd',
+          onPressed: () => unawaited(undo().catchError((Object e) {
+            developer.log('Kunne ikke fortryde', error: e, name: 'quick_add');
+            showError('Kunne ikke fortryde. Prøv igen.');
+          })),
+        ),
       ));
+    unawaited(saved.catchError((Object e) {
+      developer.log('Kunne ikke tilføje vare', error: e, name: 'quick_add');
+      showError('Kunne ikke tilføje varen. Tjek din forbindelse.');
     }));
+  }
+
+  /// Enter/Færdig: finder søgningen en vare på listen, var det nok en søgning.
+  void _onEnter() {
+    final items = ref.read(groceryListProvider).valueOrNull ?? const [];
+    if (isOnGroceryList(items, grocerySearchQuery(_controller.text))) {
+      _focus.unfocus();
+      return;
+    }
+    _submit();
   }
 
   void _submit() {
@@ -151,6 +190,9 @@ class _QuickAddFieldState extends ConsumerState<QuickAddField> {
         ? const <ItemHistoryEntry>[]
         : suggestItems(history, parsed.name);
     final newItem = resolveQuickAdd(_controller.text, history);
+    final alreadyOnList = ref.watch(groceryListProvider.select((items) =>
+        newItem != null &&
+        isExactlyOnGroceryList(items.valueOrNull ?? const [], newItem.name)));
     final hasText = _controller.text.trim().isNotEmpty;
 
     return Column(
@@ -165,7 +207,7 @@ class _QuickAddFieldState extends ConsumerState<QuickAddField> {
             textCapitalization: TextCapitalization.sentences,
             maxLength: RecurringItem.maxNameLength + 20,
             // Bevares fokus: uden denne lukker "Done" feltet og tastaturet.
-            onEditingComplete: _submit,
+            onEditingComplete: _onEnter,
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
               counterText: '',
@@ -236,9 +278,48 @@ class _QuickAddFieldState extends ConsumerState<QuickAddField> {
         if (newItem != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: _AddItemRow(item: newItem, onTap: _submit),
+            child: alreadyOnList
+                ? _AlreadyOnListRow(name: newItem.name)
+                : _AddItemRow(item: newItem, onTap: _submit),
           ),
       ],
+    );
+  }
+}
+
+/// Vises i stedet for [_AddItemRow], når varen allerede står på listen, så den
+/// ikke kommer på to gange. Mængden kan rettes på varen selv.
+class _AlreadyOnListRow extends StatelessWidget {
+  final String name;
+
+  const _AlreadyOnListRow({required this.name});
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      liveRegion: true,
+      child: Padding(
+        key: const ValueKey('quick_add_on_list'),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          children: [
+            ExcludeSemantics(
+              child: Icon(Icons.check_circle_outline,
+                  color: context.colors.primary),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                '"$name" står allerede på listen',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: context.text.bodyMedium
+                    ?.copyWith(color: context.colors.onSurfaceVariant),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

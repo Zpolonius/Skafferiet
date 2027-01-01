@@ -163,6 +163,10 @@ void main() {
       (tester) async {
     await pumpField(tester);
     await submit(tester, '2 l mælk');
+    // Købt: først derefter kan den komme på listen igen.
+    final first = (await groceries().get()).docs.single;
+    await first.reference.update({'isChecked': true});
+    await tester.pumpAndSettle();
     await submit(tester, 'mælk');
     final milk = (await stored()).where((i) => i['name'] == 'Mælk').toList();
     expect(milk, hasLength(2));
@@ -498,5 +502,7 @@ class _ErrorRepo implements ItemHistoryRepository {
 class _FailingGroceryList extends GroceryListNotifier {
   _FailingGroceryList({super.firestore});
   @override
-  Future<void> addItem(item) async => throw Exception('offline');
+  ({Future<void> saved, Future<void> Function() undo}) addItemWithUndo(item,
+          {required bool known}) =>
+      (saved: Future<void>.error(Exception('offline')), undo: () async {});
 }

@@ -12,6 +12,7 @@ import 'package:skafferiet/features/grocery/grocery_search.dart';
 import 'package:skafferiet/features/grocery/item_history_provider.dart';
 import 'package:skafferiet/features/grocery/recurring/recurring_items_provider.dart';
 import 'package:skafferiet/features/profile/household_provider.dart';
+import 'package:skafferiet/shared/widgets/profile_avatar.dart';
 
 class _Household extends StateNotifier<HouseholdState>
     with Mock
@@ -149,6 +150,102 @@ void main() {
       await type(tester, 'mælkeb');
       expect(suggestion(), findsOneWidget);
     });
+
+    Future<List<String>> names() async =>
+        (await fs.collection('households/h1/grocery_list').get())
+            .docs
+            .map((d) => d.data()['name'] as String)
+            .toList()
+          ..sort();
+    Future<Map<String, int>> uses() async => {
+          for (final d
+              in (await fs.collection('households/h1/item_history').get()).docs)
+            d.id: d.data()['useCount'] as int,
+        };
+    Future<void> done(WidgetTester tester) async {
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('Færdig på en søgning, der finder en vare, tilføjer ikke',
+        (tester) async {
+      await seed('Mælk', 'Mejeri');
+      await pump(tester);
+      await type(tester, 'mæl');
+      await done(tester);
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(await names(), ['Mælk']);
+      expect(await uses(), isEmpty);
+      expect(field.controller!.text, 'mæl', reason: 'søgningen bliver stående');
+      expect(field.focusNode!.hasFocus, isFalse);
+      // Rækken kan stadig oprette det skrevne.
+      await tester.tap(addRow);
+      await tester.pumpAndSettle();
+      expect(await names(), ['Mæl', 'Mælk']);
+    });
+
+    testWidgets('en vare der står på listen kan ikke tilføjes igen',
+        (tester) async {
+      await seed('Mælk', 'Mejeri');
+      await pump(tester);
+      await type(tester, '2 l MÆLK');
+      expect(find.text('"MÆLK" står allerede på listen'), findsOneWidget);
+      expect(addRow, findsNothing);
+      await done(tester);
+      expect(await names(), ['Mælk']);
+    });
+
+    testWidgets('Fortryd fjerner varen igen, og en ny vare fra historikken',
+        (tester) async {
+      await remember('Smør', 'Mejeri');
+      await pump(tester);
+      for (final (text, left) in [('smør', 1), ('tastefjel', 1)]) {
+        await type(tester, text);
+        await done(tester);
+        expect(await names(), hasLength(1));
+        await tester.tap(find.text('Fortryd'));
+        await tester.pumpAndSettle();
+        expect(await names(), isEmpty);
+        expect(await uses(), {'smør': left});
+      }
+    });
+
+    testWidgets('"Fjern markerede" findes kun uden for en søgning',
+        (tester) async {
+      await seed('Mælk', 'Mejeri');
+      await seed('Bananer', 'Frugt & Grønt', checked: true);
+      await pump(tester);
+      Future<void> openMenu() async {
+        await tester.tap(find.byIcon(Icons.more_vert));
+        await tester.pumpAndSettle();
+      }
+
+      await type(tester, 'mælk');
+      await openMenu();
+      expect(find.text('Fjern markerede'), findsNothing);
+      await tester.tapAt(Offset.zero);
+      await tester.pumpAndSettle();
+      await type(tester, '');
+      await openMenu();
+      await tester.tap(find.text('Fjern markerede'));
+      await tester.pumpAndSettle();
+      expect(await names(), ['Mælk']);
+    });
+
+    for (final (width, scale) in [(360.0, 1.0), (320.0, 1.0), (320.0, 2.0)]) {
+      testWidgets('topbjælken kan være på $width px med tekst x$scale',
+          (tester) async {
+        await seed('Mælk', 'Mejeri', checked: true);
+        await pump(tester);
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await tester.binding.setSurfaceSize(Size(width, 640));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(tester.getRect(find.byType(ProfileAvatar)).right,
+            lessThanOrEqualTo(width));
+      });
+    }
 
     testWidgets('en afkrydset vare vises, men spærrer ikke for forslag',
         (tester) async {

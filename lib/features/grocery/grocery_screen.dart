@@ -94,20 +94,29 @@ class _GroceryScreenState extends ConsumerState<GroceryScreen> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Row(
-                              children: [
-                                Image.asset('assets/images/logo.png',
-                                    height: 32),
-                                const SizedBox(width: 12),
-                                Text(
-                                  'Indkøb',
-                                  style: context.text.headlineLarge?.copyWith(
-                                    fontSize: 24,
-                                    fontWeight: FontWeight.bold,
-                                    color: context.colors.primaryContainer,
+                            // Giver plads til knapperne på smalle skærme og
+                            // ved stor tekst.
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  Image.asset('assets/images/logo.png',
+                                      height: 32),
+                                  const SizedBox(width: 12),
+                                  Flexible(
+                                    child: Text(
+                                      'Indkøb',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style:
+                                          context.text.headlineLarge?.copyWith(
+                                        fontSize: 24,
+                                        fontWeight: FontWeight.bold,
+                                        color: context.colors.primaryContainer,
+                                      ),
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                             Row(
                               children: [
@@ -130,16 +139,6 @@ class _GroceryScreenState extends ConsumerState<GroceryScreen> {
                                         _selectedCategory = null;
                                       }
                                     }),
-                                  ),
-                                if (itemsList.any((i) => i.isChecked))
-                                  IconButton(
-                                    icon: Icon(
-                                        Icons.delete_sweep_outlined,
-                                        color: context.colors.primary),
-                                    onPressed: () => ref
-                                        .read(groceryListProvider.notifier)
-                                        .clearCheckedItems(),
-                                    tooltip: 'Fjern markerede',
                                   ),
                                 PopupMenuButton<String>(
                                   icon: Icon(Icons.more_vert,
@@ -166,17 +165,22 @@ class _GroceryScreenState extends ConsumerState<GroceryScreen> {
                                         ],
                                       ),
                                     ),
-                                    const PopupMenuItem(
-                                      value: 'clear_checked',
-                                      child: Row(
-                                        children: [
-                                          Icon(Icons.check_box_outlined,
-                                              size: 20),
-                                          SizedBox(width: 12),
-                                          Text('Fjern markerede'),
-                                        ],
+                                    // Ikke under en søgning: den ville også
+                                    // fjerne markerede varer, der er skjult.
+                                    if (!isSearching &&
+                                        itemsList.any((i) => i.isChecked))
+                                      const PopupMenuItem(
+                                        value: 'clear_checked',
+                                        child: Row(
+                                          children: [
+                                            Icon(Icons.delete_sweep_outlined,
+                                                size: 20),
+                                            SizedBox(width: 12),
+                                            Flexible(
+                                                child: Text('Fjern markerede')),
+                                          ],
+                                        ),
                                       ),
-                                    ),
                                     PopupMenuItem(
                                       value: 'clear_all',
                                       child: Row(
