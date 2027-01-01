@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:developer' as developer;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -26,27 +28,40 @@ void addRecipeIngredientsToShoppingList(
   WidgetRef ref,
   Recipe recipe,
 ) {
-  for (final ing in recipe.ingredients) {
-    ref.read(groceryListProvider.notifier).addItem(
-          GroceryItem(
-            id: const Uuid().v4(),
-            name: ing.name,
-            category: ing.category,
-            quantity: formatQuantity(ing.quantity),
-            unit: ing.unit,
-            source: 'recipe',
-            createdAt: DateTime.now(),
-          ),
-        );
-  }
+  final messenger = ScaffoldMessenger.of(context);
+  final colors = context.colors;
+  final added = ref.read(groceryListProvider.notifier).addItems([
+    for (final ing in recipe.ingredients)
+      GroceryItem(
+        id: const Uuid().v4(),
+        name: ing.name,
+        category: ing.category,
+        quantity: formatQuantity(ing.quantity),
+        unit: ing.unit,
+        source: 'recipe',
+        createdAt: DateTime.now(),
+      ),
+  ]);
 
-  ScaffoldMessenger.of(context).showSnackBar(
+  messenger.showSnackBar(
     SnackBar(
       content: Text('${recipe.ingredients.length} ingredienser tilføjet til indkøbslisten'),
-      backgroundColor: context.colors.primary,
+      backgroundColor: colors.primary,
       behavior: SnackBarBehavior.floating,
     ),
   );
+  // Der ventes ikke på serveren (virker også offline); en fejl vises bagefter.
+  unawaited(added.catchError((Object e) {
+    developer.log('Kunne ikke tilføje ingredienser', error: e, name: 'recipes');
+    if (!messenger.mounted) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: const Text('Kunne ikke tilføje ingredienserne. Tjek din forbindelse.'),
+        backgroundColor: colors.error,
+        behavior: SnackBarBehavior.floating,
+      ));
+  }));
 }
 
 class RecipeDetailScreen extends ConsumerWidget {

@@ -82,6 +82,8 @@ class _Grocery extends StreamNotifier<List<GroceryItem>>
   Stream<List<GroceryItem>> build() => Stream.value(const []);
   @override
   Future<void> addItem(GroceryItem item) async => added.add(item);
+  @override
+  Future<void> addItems(List<GroceryItem> items) async => added.addAll(items);
 }
 
 /// En Firestore der aldrig svarer, til fejltilstanden.
