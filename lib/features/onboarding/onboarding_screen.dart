@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:gap/gap.dart';
+import '../../core/models/meal_type.dart';
 import '../../core/models/recipe.dart';
 import '../auth/auth_provider.dart';
+import '../meal_plan/meal_type_picker.dart';
 import '../profile/household_provider.dart';
 import 'household_setup_widgets.dart';
 import 'starter_recipes.dart';
@@ -17,6 +19,10 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 }
 
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
+  static const _stepCount = 4;
+  static const _mealTypesStep = 1;
+  static const _lastStep = _stepCount - 1;
+
   final _pageController = PageController();
   int _currentStep = 0;
 
@@ -26,16 +32,26 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   int _childrenCount = 2;
 
   // Step 2 data
-  final Set<String> _selectedPreferences = {'Børnevenligt', 'Hurtigt & nemt (<30 min)'};
-
+  Set<MealType> _mealTypes = {MealType.dinner};
 
   // Step 3 data
+  final Set<String> _selectedPreferences = {'Børnevenligt', 'Hurtigt & nemt (<30 min)'};
+
+  // Step 4 data
   Recipe? _selectedStarterRecipe = starterRecipes.first;
   bool _isCustomMeal = false;
   final _customMealController = TextEditingController();
   final _customMealFocusNode = FocusNode();
   String? _customMealError;
+  String? _submitError;
   bool _isSubmitting = false;
+
+  MealType get _firstMeal => firstMealFor(_mealTypes);
+
+  /// Starter-opskrifterne er aftensretter; uden aftensmad skriver man selv.
+  bool get _usesCustomMeal => _isCustomMeal || _firstMeal != MealType.dinner;
+
+  bool get _isMissingMealType => _currentStep == _mealTypesStep && _mealTypes.isEmpty;
 
   @override
   void initState() {
@@ -57,7 +73,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   void _nextPage() {
-    if (_currentStep < 2) {
+    if (_currentStep < _lastStep) {
       _pageController.nextPage(
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeInOut,
@@ -74,77 +90,68 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     }
   }
 
-  Future<void> _finishOnboarding() async {
-    if (_isCustomMeal && _customMealController.text.trim().isEmpty) {
+  /// Afslutter onboardingen. Med [skipMeal] lægges intet i madplanen.
+  Future<void> _finishOnboarding({bool skipMeal = false}) async {
+    if (_isSubmitting) return;
+    final customMeal = _customMealController.text.trim();
+    if (!skipMeal && _usesCustomMeal && customMeal.isEmpty) {
       setState(() {
-        _customMealError = 'Indtast venligst et måltid, eller vælg en opskrift ovenfor';
+        _customMealError = _firstMeal == MealType.dinner
+            ? 'Indtast venligst et måltid, eller vælg en opskrift ovenfor'
+            : 'Indtast venligst et måltid, eller tryk på Spring over';
       });
       return;
     }
 
-    setState(() => _isSubmitting = true);
-    try {
-      await ref.read(householdProvider.notifier).completeOnboarding(
-            householdName: _householdNameController.text.trim().isEmpty
-                ? 'Mit Skafferi'
-                : _householdNameController.text.trim(),
-            adultsCount: _adultsCount,
-            childrenCount: _childrenCount,
-            preferences: _selectedPreferences.toList(),
-            starterRecipe: _isCustomMeal ? null : _selectedStarterRecipe,
-            customMeal: _isCustomMeal ? _customMealController.text.trim() : null,
-          );
-
-      if (mounted) {
-        context.go('/');
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('🎉 Velkommen til dit Skafferi! Vi har gjort madplanen og indkøbslisten klar til dig.'),
-            behavior: SnackBarBehavior.floating,
-            duration: Duration(seconds: 4),
-          ),
+    // Hentes før ventetiden: routeren kan nå at fjerne skærmen ved succes.
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() {
+      _isSubmitting = true;
+      _submitError = null;
+    });
+    final householdName = _householdNameController.text.trim();
+    final error = await ref.read(householdProvider.notifier).completeOnboarding(
+          householdName: householdName.isEmpty ? 'Mit Skafferi' : householdName,
+          adultsCount: _adultsCount,
+          childrenCount: _childrenCount,
+          preferences: _selectedPreferences.toList(),
+          mealTypes: _mealTypes,
+          starterRecipe: skipMeal || _usesCustomMeal ? null : _selectedStarterRecipe,
+          customMeal: skipMeal || !_usesCustomMeal ? null : customMeal,
         );
-      }
-    } finally {
+
+    if (error != null) {
       if (mounted) {
-        setState(() => _isSubmitting = false);
+        setState(() {
+          _isSubmitting = false;
+          _submitError = error;
+        });
       }
+      return;
     }
+    if (mounted) {
+      setState(() => _isSubmitting = false);
+      context.go('/');
+    }
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(skipMeal
+            ? '🎉 Velkommen til dit Skafferi! Din profil er nu oprettet.'
+            : '🎉 Velkommen til dit Skafferi! Vi har gjort madplanen og indkøbslisten klar til dig.'),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 4),
+      ),
+    );
   }
 
-  Future<void> _skipMealSelection() async {
-    setState(() => _isSubmitting = true);
-    try {
-      await ref.read(householdProvider.notifier).completeOnboarding(
-            householdName: _householdNameController.text.trim().isEmpty
-                ? 'Mit Skafferi'
-                : _householdNameController.text.trim(),
-            adultsCount: _adultsCount,
-            childrenCount: _childrenCount,
-            preferences: _selectedPreferences.toList(),
-            starterRecipe: null,
-            customMeal: null,
-          );
-
-      if (mounted) {
-        context.go('/');
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('🎉 Velkommen til dit Skafferi! Din profil er nu oprettet.'),
-            behavior: SnackBarBehavior.floating,
-            duration: Duration(seconds: 4),
-          ),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isSubmitting = false);
-      }
-    }
-  }
+  /// Stor systemskrift: knapperne i bundlinjen stables.
+  bool get _hasLargeText => MediaQuery.textScalerOf(context).scale(1) > 1.3;
 
   @override
   Widget build(BuildContext context) {
+    // Med stor skrift og åbent tastatur ville bundlinjen skjule det felt, man
+    // skriver i. Den er tilbage, så snart tastaturet lukkes.
+    final hideBottomBar = _hasLargeText && MediaQuery.viewInsetsOf(context).bottom > 0;
     return GestureDetector(
       onTap: () => FocusScope.of(context).unfocus(),
       behavior: HitTestBehavior.translucent,
@@ -158,15 +165,19 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 child: PageView(
                   controller: _pageController,
                   physics: const NeverScrollableScrollPhysics(),
-                  onPageChanged: (page) => setState(() => _currentStep = page),
+                  onPageChanged: (page) => setState(() {
+                    _currentStep = page;
+                    _submitError = null;
+                  }),
                   children: [
-                    _buildStep1(),
-                    _buildStep2(),
-                    _buildStep3(),
+                    _buildHouseholdStep(),
+                    _buildMealTypesStep(),
+                    _buildPreferencesStep(),
+                    _buildFirstMealStep(),
                   ],
                 ),
               ),
-              _buildBottomBar(),
+              if (!hideBottomBar) _buildBottomBar(),
             ],
           ),
         ),
@@ -180,50 +191,61 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  Image.asset('assets/images/logo.png', height: 28),
-                  const Gap(8),
-                  Text(
-                    'Skafferiet',
-                    style: context.text.titleMedium?.copyWith(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: context.colors.primary,
+          // Wrap: ved stor systemskrift rykker trintallet ned i stedet for at
+          // løbe ud af skærmen.
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Image.asset('assets/images/logo.png', height: 28),
+                    const Gap(8),
+                    Flexible(
+                      child: Text(
+                        'Skafferiet',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.text.titleMedium?.copyWith(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: context.colors.primary,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              if (_currentStep == 2)
-                TextButton(
-                  onPressed: _isSubmitting ? null : _skipMealSelection,
-                  child: Text(
-                    'Spring over',
-                    style: TextStyle(
-                      color: context.colors.outline,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                )
-              else
-                Text(
-                  'Trin ${_currentStep + 1} af 3',
-                  style: context.text.titleSmall?.copyWith(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: context.colors.outline,
-                  ),
+                  ],
                 ),
-            ],
+                if (_currentStep == _lastStep)
+                  TextButton(
+                    onPressed: _isSubmitting ? null : () => _finishOnboarding(skipMeal: true),
+                    child: Text(
+                      'Spring over',
+                      style: TextStyle(
+                        color: context.colors.outline,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  )
+                else
+                  Text(
+                    'Trin ${_currentStep + 1} af $_stepCount',
+                    style: context.text.titleSmall?.copyWith(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: context.colors.outline,
+                    ),
+                  ),
+              ],
+            ),
           ),
           const Gap(16),
           ClipRRect(
             borderRadius: BorderRadius.circular(8),
             child: LinearProgressIndicator(
-              value: (_currentStep + 1) / 3,
+              value: (_currentStep + 1) / _stepCount,
               minHeight: 6,
               backgroundColor: context.colors.surfaceContainerHigh,
               valueColor: AlwaysStoppedAnimation<Color>(context.colors.primary),
@@ -235,7 +257,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   // ── Step 1: Hvem spiser med? ───────────────────────────────────────────────
-  Widget _buildStep1() {
+  Widget _buildHouseholdStep() {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -334,12 +356,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               children: [
                 Icon(Icons.info_outline, size: 18, color: context.colors.primary),
                 const Gap(8),
-                Text(
-                  'Giver ca. ${_adultsCount + _childrenCount} portioner pr. opskrift',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: context.colors.primary,
-                        fontWeight: FontWeight.w600,
-                      ),
+                Expanded(
+                  child: Text(
+                    'Giver ca. ${_adultsCount + _childrenCount} portioner pr. opskrift',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: context.colors.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                  ),
                 ),
               ],
             ),
@@ -349,8 +373,66 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     );
   }
 
-  // ── Step 2: Familiens madstil ───────────────────────────────────────────────
-  Widget _buildStep2() {
+  // ── Step 2: Måltider ────────────────────────────────────────────────────────
+  Widget _buildMealTypesStep() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: context.colors.primaryContainer.withValues(alpha: 0.1),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(Icons.calendar_month_rounded, color: context.colors.primary, size: 32),
+          ),
+          const Gap(16),
+          Text(
+            'Hvilke måltider vil du planlægge?',
+            style: context.text.headlineLarge?.copyWith(
+              fontSize: 26,
+              fontWeight: FontWeight.bold,
+              color: context.colors.onSurface,
+            ),
+          ),
+          const Gap(8),
+          Text(
+            'Du kan altid ændre det senere under Mine måltider i madplanen.',
+            style: TextStyle(
+              fontSize: 15,
+              color: context.colors.onSurfaceVariant,
+              height: 1.4,
+            ),
+          ),
+          if (_mealTypes.isEmpty) ...[
+            const Gap(16),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                'Vælg mindst ét måltid for at fortsætte.',
+                style: context.text.bodyMedium?.copyWith(color: context.colors.error),
+              ),
+            ),
+          ],
+          const Gap(24),
+          MealTypePicker(
+            selected: _mealTypes,
+            keepOne: false,
+            asCards: true,
+            onChanged: (types) => setState(() {
+              _mealTypes = types;
+              _customMealError = null;
+            }),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ── Step 3: Familiens madstil ───────────────────────────────────────────────
+  Widget _buildPreferencesStep() {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -394,8 +476,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     );
   }
 
-  // ── Step 3: Aftensmad til i aften ───────────────────────────────────────────
-  Widget _buildStep3() {
+  // ── Step 4: Første måltid ───────────────────────────────────────────────────
+  Widget _buildFirstMealStep() {
+    final meal = _firstMeal;
+    final isDinner = meal == MealType.dinner;
+    final isCustom = _usesCustomMeal;
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -407,11 +493,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               color: context.colors.primaryContainer.withValues(alpha: 0.1),
               shape: BoxShape.circle,
             ),
-            child: Icon(Icons.dinner_dining_rounded, color: context.colors.primary, size: 32),
+            child: Icon(isDinner ? Icons.dinner_dining_rounded : meal.icon, color: context.colors.primary, size: 32),
           ),
           const Gap(16),
           Text(
-            'Hvad skal I have i aften?',
+            isDinner ? 'Hvad skal I have i aften?' : '${meal.label} i dag',
             style: context.text.headlineLarge?.copyWith(
               fontSize: 26,
               fontWeight: FontWeight.bold,
@@ -420,7 +506,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           ),
           const Gap(8),
           Text(
-            'Vælg et måltid, så lægger vi det i madplanen og overfører ingredienserne til indkøbslisten med det samme.',
+            isDinner
+                ? 'Vælg et måltid, så lægger vi det i madplanen og overfører ingredienserne til indkøbslisten med det samme.'
+                : 'Skriv, hvad I skal have, så lægger vi det i madplanen og på indkøbslisten med det samme.',
             style: TextStyle(
               fontSize: 15,
               color: context.colors.onSurfaceVariant,
@@ -428,7 +516,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             ),
           ),
           const Gap(24),
-          ...starterRecipes.map((recipe) {
+          if (isDinner)
+            ...starterRecipes.map((recipe) {
             final isSelected = !_isCustomMeal && _selectedStarterRecipe?.id == recipe.id;
 
             return Padding(
@@ -510,21 +599,22 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           }),
           const Gap(12),
           InkWell(
+            // Hele kortet giver fokus til feltet, også når det er eneste valg.
             onTap: () {
-              setState(() => _isCustomMeal = true);
+              if (isDinner) setState(() => _isCustomMeal = true);
               _customMealFocusNode.requestFocus();
             },
             borderRadius: BorderRadius.circular(16),
             child: Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: _isCustomMeal
+                color: isCustom
                     ? context.colors.primaryContainer.withValues(alpha: 0.08)
                     : context.colors.surfaceContainerLowest,
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
-                  color: _isCustomMeal ? context.colors.primary : context.colors.outlineVariant,
-                  width: _isCustomMeal ? 2 : 1,
+                  color: isCustom ? context.colors.primary : context.colors.outlineVariant,
+                  width: isCustom ? 2 : 1,
                 ),
               ),
               child: Column(
@@ -543,7 +633,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       const Gap(14),
                       Expanded(
                         child: Text(
-                          'Eller skriv jeres eget måltid',
+                          isDinner ? 'Eller skriv jeres eget måltid' : 'Skriv jeres eget måltid',
                           style: context.text.titleSmall?.copyWith(
                             fontSize: 15,
                             fontWeight: FontWeight.bold,
@@ -551,13 +641,15 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                           ),
                         ),
                       ),
-                      Icon(
-                        _isCustomMeal ? Icons.radio_button_checked : Icons.radio_button_off,
-                        color: _isCustomMeal ? context.colors.primary : context.colors.outline,
-                      ),
+                      // Uden andre valg giver en radioknap ingen mening.
+                      if (isDinner)
+                        Icon(
+                          isCustom ? Icons.radio_button_checked : Icons.radio_button_off,
+                          color: isCustom ? context.colors.primary : context.colors.outline,
+                        ),
                     ],
                   ),
-                  if (_isCustomMeal) ...[
+                  if (isCustom) ...[
                     const Gap(14),
                     TextFormField(
                       controller: _customMealController,
@@ -568,7 +660,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                         }
                       },
                       decoration: InputDecoration(
-                        hintText: 'F.eks. Hakkebøffer med bløde løg',
+                        hintText: switch (meal) {
+                          MealType.breakfast => 'F.eks. Havregrød med æble',
+                          MealType.lunch => 'F.eks. Rugbrødsmadder med æg',
+                          MealType.dinner => 'F.eks. Hakkebøffer med bløde løg',
+                          MealType.snack => 'F.eks. Gulerødder med hummus',
+                        },
                         errorText: _customMealError,
                         filled: true,
                         fillColor: context.colors.surfaceContainerLowest,
@@ -589,8 +686,52 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   Widget _buildBottomBar() {
+    // Ved stor systemskrift er der ikke plads til to knapper side om side.
+    final stacked = _hasLargeText;
+    final backButton = OutlinedButton(
+      onPressed: _isSubmitting ? null : _previousPage,
+      style: OutlinedButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        side: BorderSide(color: context.colors.outlineVariant),
+      ),
+      child: const Text('Tilbage'),
+    );
+    final forwardButton = FilledButton(
+      onPressed: _isSubmitting || _isMissingMealType
+          ? null
+          : () {
+              if (_currentStep < _lastStep) {
+                _nextPage();
+              } else {
+                _finishOnboarding();
+              }
+            },
+      style: FilledButton.styleFrom(
+        backgroundColor: context.colors.primary,
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+      child: _isSubmitting
+          ? SizedBox(
+              height: 20,
+              width: 20,
+              child: CircularProgressIndicator(color: context.colors.onPrimary, strokeWidth: 2),
+            )
+          : Text(
+              _currentStep == _lastStep ? 'Færdiggør og åbn Skafferiet' : 'Næste',
+              textAlign: TextAlign.center,
+              style: context.text.titleMedium?.copyWith(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: context.colors.surfaceContainerLowest,
+              ),
+            ),
+    );
+
     return Container(
-      padding: const EdgeInsets.all(20),
+      // Højst knap halvdelen af skærmen; resten kan rulles frem.
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.45),
       decoration: BoxDecoration(
         color: context.colors.surfaceContainerLowest,
         boxShadow: [
@@ -601,53 +742,34 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           ),
         ],
       ),
-      child: Row(
-        children: [
-          if (_currentStep > 0) ...[
-            OutlinedButton(
-              onPressed: _isSubmitting ? null : _previousPage,
-              style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                side: BorderSide(color: context.colors.outlineVariant),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_submitError != null) ...[
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  _submitError!,
+                  style: context.text.bodyMedium?.copyWith(color: context.colors.error),
+                ),
               ),
-              child: const Text('Tilbage'),
-            ),
-            const Gap(12),
+              const Gap(12),
+            ],
+            if (stacked) ...[
+              forwardButton,
+              if (_currentStep > 0) ...[const Gap(8), backButton],
+            ] else
+              Row(
+                children: [
+                  if (_currentStep > 0) ...[backButton, const Gap(12)],
+                  Expanded(child: forwardButton),
+                ],
+              ),
           ],
-          Expanded(
-            child: FilledButton(
-              onPressed: _isSubmitting
-                  ? null
-                  : () {
-                      if (_currentStep < 2) {
-                        _nextPage();
-                      } else {
-                        _finishOnboarding();
-                      }
-                    },
-              style: FilledButton.styleFrom(
-                backgroundColor: context.colors.primary,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              ),
-              child: _isSubmitting
-                  ? SizedBox(
-                      height: 20,
-                      width: 20,
-                      child: CircularProgressIndicator(color: context.colors.onPrimary, strokeWidth: 2),
-                    )
-                  : Text(
-                      _currentStep == 2 ? 'Færdiggør og åbn Skafferiet' : 'Næste',
-                      style: context.text.titleMedium?.copyWith(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: context.colors.surfaceContainerLowest,
-                      ),
-                    ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
