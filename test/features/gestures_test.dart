@@ -111,6 +111,11 @@ class _TestGroceryNotifier extends StreamNotifier<List<GroceryItem>>
   Future<void> addItem(GroceryItem item) async {
     addedItems.add(item);
   }
+
+  @override
+  Future<void> addItems(List<GroceryItem> items) async {
+    addedItems.addAll(items);
+  }
 }
 
 void main() {

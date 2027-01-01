@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/utils/number_format.dart';
 import '../../core/models/meal_plan.dart';
 import '../../core/models/recipe.dart';
+import '../../core/services/firestore_errors.dart';
 import '../../core/services/item_history_writer.dart';
 import '../../core/services/meal_plan_dates.dart';
 import '../../core/services/week_copy.dart';
@@ -25,12 +26,6 @@ class SlotChangedException implements Exception {
   static bool matches(Object error) =>
       error is SlotChangedException || error.toString().contains('SlotChangedException');
 }
-
-/// Offline-fejl fra Firestore. Også her kan typen være pakket ind på web.
-bool _isUnavailable(Object error) =>
-    error is FirebaseException
-        ? error.code == 'unavailable'
-        : error.toString().contains('[cloud_firestore/unavailable]');
 
 /// Husstandens startdag for madplanen (1 = mandag … 7 = søndag). Mandag, når
 /// intet er valgt. Alle medlemmer læser den fra husstanden og ser samme start.
@@ -341,7 +336,7 @@ class MealPlanNotifier extends StreamNotifier<WeeklyMealPlan> {
       if (copied.isEmpty) return null;
       return WeekCopy(planId, copied, Future.value(), docByDay: docByDay);
     } catch (e) {
-      if (!_isUnavailable(e)) rethrow;
+      if (!isFirestoreError(e, 'unavailable')) rethrow;
     }
 
     final slots = slotsToCopy(previous: from, current: slotsOfPlan(plan));
@@ -414,7 +409,7 @@ class MealPlanNotifier extends StreamNotifier<WeeklyMealPlan> {
         }
       });
     } catch (e) {
-      if (!_isUnavailable(e)) rethrow;
+      if (!isFirestoreError(e, 'unavailable')) rethrow;
       await undoFromCache();
     }
   }
@@ -495,7 +490,7 @@ class MealPlanNotifier extends StreamNotifier<WeeklyMealPlan> {
     } catch (e) {
       // Offline kan en transaktion ikke køres. Så tjekkes den lokale kopi, og
       // en almindelig skrivning lægges i kø og synkroniseres senere.
-      if (!_isUnavailable(e)) rethrow;
+      if (!isFirestoreError(e, 'unavailable')) rethrow;
       await restoreFromCache();
     }
   }
