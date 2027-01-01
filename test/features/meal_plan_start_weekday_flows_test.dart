@@ -5,6 +5,7 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:skafferiet/core/models/recipe.dart';
+import 'package:skafferiet/features/grocery/grocery_provider.dart';
 import 'package:skafferiet/features/grocery/recurring/recurring_items_provider.dart';
 import 'package:skafferiet/features/meal_plan/meal_plan_provider.dart';
 import 'package:skafferiet/features/profile/household_provider.dart';
@@ -52,6 +53,7 @@ ProviderContainer _container(
   final c = ProviderContainer(overrides: [
     mealPlanProvider.overrideWith(() => MealPlanNotifier(firestore: fs)),
     recipesProvider.overrideWith(() => _Recipes(recipes)),
+    groceryListProvider.overrideWith(() => GroceryListNotifier(firestore: fs)),
     householdProvider.overrideWith((ref) => household ?? _Household(start)),
     clockProvider.overrideWithValue(clock ?? () => _thursday),
   ]);
@@ -91,9 +93,10 @@ void main() {
           _recipe(id)
       ]);
       await c.read(mealPlanProvider.future);
-      final count =
-          await c.read(mealPlanProvider.notifier).transferToShoppingList();
-      expect(count, 3);
+      final transfer =
+          c.read(mealPlanProvider.notifier).transferToShoppingList()!;
+      expect(await transfer.placed, (added: 3, updated: 0));
+      await transfer.saved;
       final names = (await fs.collection('households/h1/grocery_list').get())
           .docs
           .map((d) => d['name'])
@@ -114,8 +117,9 @@ void main() {
         for (final id in ['mandag', 'soendag', 'gammel']) _recipe(id)
       ]);
       await c.read(mealPlanProvider.future);
-      expect(
-          await c.read(mealPlanProvider.notifier).transferToShoppingList(), 2);
+      final transfer =
+          c.read(mealPlanProvider.notifier).transferToShoppingList()!;
+      expect(await transfer.placed, (added: 2, updated: 0));
     });
   });
 

@@ -12,7 +12,12 @@ import 'grocery_merge.dart';
 class GroceryListNotifier extends StreamNotifier<List<GroceryItem>> {
   final FirebaseFirestore _firestore;
 
-  GroceryListNotifier({FirebaseFirestore? firestore})
+  /// Hvor længe [addItemsCounted] venter på serveren, før den lokale kopi bruges.
+  final Duration readTimeout;
+
+  GroceryListNotifier(
+      {FirebaseFirestore? firestore,
+      this.readTimeout = const Duration(seconds: 5)})
       : _firestore = firestore ?? FirebaseFirestore.instance;
 
   @override
@@ -78,6 +83,29 @@ class GroceryListNotifier extends StreamNotifier<List<GroceryItem>> {
     return _add(householdId, items).saved;
   }
 
+  /// Som [addItems], men fortæller også hvor mange linjer der er nye
+  /// (`added`), og hvor mange der fik mere (`updated`). Er listen ikke hentet,
+  /// læses den først, så ens varer stadig lægges sammen.
+  ///
+  /// `placed` bliver færdig, så snart varerne er skrevet lokalt (også offline),
+  /// og er `null`, hvis det ikke nåede så langt. `saved` er serverens svar.
+  ({Future<({int added, int updated})?> placed, Future<void> saved})
+      addItemsCounted(List<GroceryItem> items) {
+    final householdId = ref.read(householdProvider).householdId;
+    if (householdId == null || items.isEmpty) {
+      return (
+        placed: Future.value((added: 0, updated: 0)),
+        saved: Future.value(),
+      );
+    }
+    final (:saved, :adding) = _add(householdId, items, readIfUnloaded: true);
+    return (
+      placed: adding.placed.then((p) =>
+          p == null ? null : (added: adding.added, updated: adding.updated)),
+      saved: saved,
+    );
+  }
+
   /// Som [addItem], men giver også en `undo`, der tager varen af listen igen og
   /// ruller brugen i historikken tilbage. Var varen ikke [known] i historikken,
   /// fjernes den helt derfra, så en tastefejl ikke bliver foreslået senere.
@@ -135,7 +163,8 @@ class GroceryListNotifier extends StreamNotifier<List<GroceryItem>> {
           .collection('grocery_list');
 
   ({Future<void> saved, _Adding adding}) _add(
-      String householdId, List<GroceryItem> items) {
+      String householdId, List<GroceryItem> items,
+      {bool readIfUnloaded = false}) {
     // Kun når listen er hentet; ellers kendes linjerne ikke.
     final loaded = state.hasValue && !state.isLoading && !state.hasError;
     final first = Completer<List<_Placed>?>();
@@ -144,7 +173,10 @@ class GroceryListNotifier extends StreamNotifier<List<GroceryItem>> {
     Future<void> save() async {
       try {
         var write = await _queued(() => _write(householdId, items,
-            loaded ? const GetOptions(source: Source.cache) : null));
+            loaded ? const GetOptions(source: Source.cache) : null,
+            serverFirst: !loaded && readIfUnloaded));
+        adding.added = write.added;
+        adding.updated = write.updated;
         first.complete(write.placed);
         try {
           await write.ack;
@@ -172,15 +204,31 @@ class GroceryListNotifier extends StreamNotifier<List<GroceryItem>> {
     return (saved: save(), adding: adding);
   }
 
-  /// Skriver ét batch. [read] er hvordan de nuværende linjer læses; uden den
-  /// får hver vare en ny linje (dog samles ens varer i samme kald).
-  Future<({List<_Placed> placed, Future<void> ack})> _write(
-      String householdId, List<GroceryItem> items, GetOptions? read) async {
+  /// Læser listen på serveren, så der ikke lægges sammen ud fra en gammel
+  /// kopi. Svarer den ikke, bruges den lokale kopi.
+  Future<QuerySnapshot<Map<String, dynamic>>> _readServerFirst(
+      CollectionReference<Map<String, dynamic>> list) async {
+    try {
+      return await list.get(const GetOptions()).timeout(readTimeout);
+    } catch (e) {
+      developer.log('Bruger den lokale liste', error: e, name: 'grocery');
+      return list.get(const GetOptions(source: Source.cache));
+    }
+  }
+
+  /// Skriver ét batch. [read] er hvordan de nuværende linjer læses, og
+  /// [serverFirst] bruger [_readServerFirst] i stedet. Uden nogen af dem får
+  /// hver vare en ny linje (dog samles ens varer i samme kald).
+  Future<({List<_Placed> placed, int added, int updated, Future<void> ack})>
+      _write(String householdId, List<GroceryItem> items, GetOptions? read,
+          {bool serverFirst = false}) async {
     final list = _list(householdId);
     final lines = <_Line>[];
-    if (read != null) {
+    if (read != null || serverFirst) {
       try {
-        for (final d in (await list.get(read)).docs) {
+        final snapshot =
+            serverFirst ? await _readServerFirst(list) : await list.get(read);
+        for (final d in snapshot.docs) {
           lines.add(_Line(d.reference, GroceryItem.fromMap(d.data(), d.id)));
         }
         lines.sort((a, b) => a.item.sortOrder.compareTo(b.item.sortOrder));
@@ -243,7 +291,12 @@ class GroceryListNotifier extends StreamNotifier<List<GroceryItem>> {
       );
     }
     // ignore(): fejlen hentes af den der venter på `ack` bagefter.
-    return (placed: placed, ack: batch.commit()..ignore());
+    return (
+      placed: placed,
+      added: lines.where((l) => l.isNew).length,
+      updated: lines.where((l) => !l.isNew && l.changed).length,
+      ack: batch.commit()..ignore(),
+    );
   }
 
   /// Tager det tilføjede af linjen igen. [saved] er om serveren har bekræftet
@@ -448,6 +501,10 @@ class _Adding {
   /// Linjerne, så snart skrivningen er sendt; `null` hvis det ikke nåede så
   /// langt. Udskiftes, hvis der må prøves igen.
   Future<List<_Placed>?> placed;
+
+  /// Nye linjer og eksisterende linjer, der fik mere.
+  int added = 0;
+  int updated = 0;
   bool saved = false;
   bool failed = false;
   bool undone = false;

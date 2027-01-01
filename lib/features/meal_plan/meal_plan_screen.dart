@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:developer' as developer;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -158,7 +161,7 @@ class MealPlanScreen extends ConsumerWidget {
                               ],
                             ),
                             TextButton.icon(
-                              onPressed: () => _transferWeekToShopping(context, ref, plan),
+                              onPressed: () => _transferWeekToShopping(context, ref),
                               icon: const Icon(Icons.sync_alt, size: 18),
                               label: const Text('Overfør til indkøb', style: TextStyle(fontSize: 12)),
                               style: TextButton.styleFrom(
@@ -291,19 +294,57 @@ class MealPlanScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _transferWeekToShopping(BuildContext context, WidgetRef ref, WeeklyMealPlan plan) async {
-    final count = await ref.read(mealPlanProvider.notifier).transferToShoppingList();
-    
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('$count varer overført til indkøbslisten'),
-          backgroundColor: context.colors.primary,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+  Future<void> _transferWeekToShopping(
+      BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final colors = context.colors;
+    final notifier = ref.read(mealPlanProvider.notifier);
+    if (!notifier.canTransfer) {
+      messenger.showSnackBar(const SnackBar(
+        content: Text('Madplanen er ikke hentet endnu. Prøv igen om lidt.'),
+        behavior: SnackBarBehavior.floating,
+      ));
+      return;
     }
+    final transfer = notifier.transferToShoppingList();
+    if (transfer == null) return;
+
+    var failed = false;
+    void show(String text, Color color) => messenger.showSnackBar(SnackBar(
+          content: Text(text),
+          backgroundColor: color,
+          behavior: SnackBarBehavior.floating,
+        ));
+    void showError() {
+      if (failed || !messenger.mounted) return;
+      failed = true;
+      messenger.hideCurrentSnackBar();
+      show('Kunne ikke overføre varerne. Tjek din forbindelse.', colors.error);
+    }
+
+    // Der ventes ikke på serveren (virker også offline); en fejl vises bagefter.
+    unawaited(transfer.saved.catchError((Object e) {
+      developer.log('Kunne ikke overføre varer', error: e, name: 'meal_plan');
+      showError();
+    }));
+
+    final counts = await transfer.placed;
+    if (counts == null) return showError();
+    if (failed || !messenger.mounted) return;
+    show(transferMessage(counts.added, counts.updated), colors.primary);
   }
+}
+
+/// Beskeden efter "Overfør til indkøb": [added] nye linjer og [updated] linjer,
+/// der fik mere.
+String transferMessage(int added, int updated) {
+  String items(int n) => n == 1 ? '1 vare' : '$n varer';
+  if (added > 0 && updated > 0) {
+    return '${items(added)} tilføjet og $updated opdateret på indkøbslisten';
+  }
+  if (added > 0) return '${items(added)} tilføjet til indkøbslisten';
+  if (updated > 0) return '${items(updated)} opdateret på indkøbslisten';
+  return 'Ingen varer at overføre';
 }
 
 /// Datoen for [dayName] i plan-ugen der starter [weekStart].
