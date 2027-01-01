@@ -54,6 +54,16 @@ class _AddGroceryItemSheetState extends ConsumerState<AddGroceryItemSheet> {
 
   late String _selectedCategory = widget.initialCategory ?? 'Frugt & Grønt';
   late String _selectedUnit = widget.initialUnit ?? 'stk';
+
+  // Felter sat i hånden (eller givet med af brugeren) udfyldes ikke fra en
+  // kendt vare. De øvrige går tilbage til udgangspunktet, når navnet ikke
+  // længere er en kendt vare.
+  late String _baseCategory = _selectedCategory;
+  late String _baseUnit = _selectedUnit;
+  late String _baseQuantity = widget.initialQuantity ?? '1';
+  bool _categoryTouched = false;
+  late bool _unitTouched = widget.initialUnit != null;
+  late bool _quantityTouched = widget.initialQuantity != null;
   bool _isAddingCustomCategory = false;
   String? _imageUrl;
   bool _isUploadingImage = false;
@@ -81,6 +91,7 @@ class _AddGroceryItemSheetState extends ConsumerState<AddGroceryItemSheet> {
   @override
   void initState() {
     super.initState();
+    _fillFromKnown(ref.read(knownItemsProvider));
     // Efter første frame, så overlayet kan lægges ind uden at ændre widget-
     // træet midt i en build.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -97,7 +108,28 @@ class _AddGroceryItemSheetState extends ConsumerState<AddGroceryItemSheet> {
     super.dispose();
   }
 
-  /// Udfylder felterne ud fra en tidligere vare. Alt kan stadig rettes.
+  /// Udfylder de urørte felter, hvis navnet er en kendt vare.
+  void _fillFromKnown(List<ItemHistoryEntry> known) {
+    if (_isSaving) return;
+    final key = itemHistoryKey(_nameController.text);
+    ItemHistoryEntry? hit;
+    for (final e in known) {
+      if (e.key == key) {
+        hit = e;
+        break;
+      }
+    }
+    if (!_categoryTouched) {
+      _selectedCategory = hit?.category ?? _baseCategory;
+    }
+    if (!_unitTouched) _selectedUnit = hit?.unit ?? _baseUnit;
+    final quantity = hit?.quantity ?? _baseQuantity;
+    if (!_quantityTouched && _quantityController.text != quantity) {
+      _quantityController.text = quantity;
+    }
+  }
+
+  /// Udfylder felterne ud fra et forslag. Alt kan stadig rettes.
   void _applySuggestion(ItemHistoryEntry e) {
     setState(() {
       _nameController.text = e.name;
@@ -107,6 +139,10 @@ class _AddGroceryItemSheetState extends ConsumerState<AddGroceryItemSheet> {
       _isAddingCustomCategory = false;
       if (e.unit != null) _selectedUnit = e.unit!;
       if (e.quantity != null) _quantityController.text = e.quantity!;
+      _baseCategory = _selectedCategory;
+      _baseUnit = _selectedUnit;
+      _baseQuantity = _quantityController.text;
+      _categoryTouched = _unitTouched = _quantityTouched = false;
     });
   }
 
@@ -114,8 +150,8 @@ class _AddGroceryItemSheetState extends ConsumerState<AddGroceryItemSheet> {
     // To hurtige tryk må ikke oprette den faste vare (og varen på listen) to
     // gange.
     if (_isSaving) return;
-    final name = canonicalItemName(_nameController.text,
-        ref.read(itemHistoryProvider).valueOrNull ?? const []);
+    final name = canonicalItemName(
+        _nameController.text, ref.read(knownItemsProvider));
     final quantity = _quantityController.text.trim();
     final category = _selectedCategory.trim();
     if (name.isEmpty) return;
@@ -244,7 +280,11 @@ class _AddGroceryItemSheetState extends ConsumerState<AddGroceryItemSheet> {
 
     final history =
         ref.watch(itemHistoryProvider).valueOrNull ?? const <ItemHistoryEntry>[];
-    final suggestions = suggestItems(history, _nameController.text);
+    final suggestions =
+        suggestItems(ref.watch(knownItemsProvider), _nameController.text);
+    // Historikken kan komme, efter at navnet er skrevet.
+    ref.listen(knownItemsProvider,
+        (_, known) => setState(() => _fillFromKnown(known)));
 
     // Standard + egne kategorier fra historikken (også efter listen er tømt)
     // + dem der står på listen nu.
@@ -304,7 +344,8 @@ class _AddGroceryItemSheetState extends ConsumerState<AddGroceryItemSheet> {
                     autofocus: true,
                     maxLines: 2,
                     maxLength: RecurringItem.maxNameLength,
-                    onChanged: (_) => setState(() {}),
+                    onChanged: (_) => setState(
+                        () => _fillFromKnown(ref.read(knownItemsProvider))),
                     decoration: const InputDecoration(
                       counterText: '',
                       hintText: 'Hvad skal du bruge? (f.eks. Mælk)',
@@ -368,6 +409,7 @@ class _AddGroceryItemSheetState extends ConsumerState<AddGroceryItemSheet> {
                     controller: _quantityController,
                     keyboardType: TextInputType.number,
                     maxLength: RecurringItem.maxQuantityLength,
+                    onChanged: (_) => _quantityTouched = true,
                     decoration: const InputDecoration(
                       labelText: 'Mængde',
                       counterText: '',
@@ -383,7 +425,10 @@ class _AddGroceryItemSheetState extends ConsumerState<AddGroceryItemSheet> {
                     items: unitItems
                         .map((u) => DropdownMenuItem(value: u, child: Text(u)))
                         .toList(),
-                    onChanged: (v) => setState(() => _selectedUnit = v!),
+                    onChanged: (v) => setState(() {
+                      _selectedUnit = v!;
+                      _unitTouched = true;
+                    }),
                   ),
                 ),
               ],
@@ -405,6 +450,7 @@ class _AddGroceryItemSheetState extends ConsumerState<AddGroceryItemSheet> {
                       setState(() {
                         _selectedCategory = cat;
                         _isAddingCustomCategory = false;
+                        _categoryTouched = true;
                       });
                     },
                   );
@@ -415,6 +461,7 @@ class _AddGroceryItemSheetState extends ConsumerState<AddGroceryItemSheet> {
                   onSelected: (val) {
                     setState(() {
                       _isAddingCustomCategory = true;
+                      _categoryTouched = true;
                     });
                   },
                 ),

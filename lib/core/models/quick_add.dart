@@ -13,7 +13,8 @@ typedef QuickAddItem = ({
   String quantity,
   String unit,
 
-  /// True når varen blev genkendt i husstandens historik.
+  /// True når varen blev genkendt i husstandens historik (ikke blot som
+  /// standardvare): så tæller Fortryd ned i stedet for at slette posten.
   bool known,
 });
 
@@ -101,8 +102,9 @@ String canonicalItemName(String name, Iterable<ItemHistoryEntry> history) {
   return _capitalize(trimmed);
 }
 
-/// Gør en tekst til en vare: kendes navnet i [history], bruges dens stavemåde,
-/// kategori, enhed og mængde – medmindre brugeren selv skrev mængde/enhed.
+/// Gør en tekst til en vare: kendes navnet i [history] (historik og evt.
+/// standardvarer), bruges dens stavemåde, kategori, enhed og mængde – medmindre
+/// brugeren selv skrev mængde/enhed.
 /// Ellers bliver det `Andet`, `1 stk` og navnet med stort begyndelsesbogstav.
 /// Giver `null` for tom tekst eller et navn der er for langt.
 QuickAddItem? resolveQuickAdd(
@@ -124,14 +126,14 @@ QuickAddItem? resolveQuickAdd(
   final hit = wholeHit ?? byKey[key];
   return (
     name: hit?.name ?? _capitalize(parsed.name),
-    known: hit != null,
+    known: hit != null && !hit.fromCatalog,
     category: hit?.category ?? quickAddFallbackCategory,
     quantity: parsed.quantity ?? hit?.quantity ?? quickAddFallbackQuantity,
     unit: parsed.unit ?? hit?.unit ?? quickAddFallbackUnit,
   );
 }
 
-/// En vare fra historikken (et tryk på et forslag), evt. med mængde/enhed
+/// En vare fra et forslag (historik eller standardvare), evt. med mængde/enhed
 /// brugeren allerede har skrevet.
 QuickAddItem quickAddFromHistory(
   ItemHistoryEntry e, {
@@ -143,5 +145,5 @@ QuickAddItem quickAddFromHistory(
       category: e.category,
       quantity: quantity ?? e.quantity ?? quickAddFallbackQuantity,
       unit: unit ?? e.unit ?? quickAddFallbackUnit,
-      known: true,
+      known: !e.fromCatalog,
     );

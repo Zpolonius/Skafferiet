@@ -27,14 +27,14 @@ void main() {
 
   setUp(() async {
     fs = FakeFirebaseFirestore();
-    await doc('kaffe').set({
-      'name': 'Kaffe',
+    await doc('kaffepuder').set({
+      'name': 'Kaffepuder',
       'category': 'Kolonial',
       'useCount': 7,
       'lastUsed': Timestamp.fromDate(DateTime(2026, 5, 1)),
     });
-    await doc('kakao').set({
-      'name': 'Kakao',
+    await doc('kakaonibs').set({
+      'name': 'Kakaonibs',
       'category': 'Kolonial',
       'useCount': 3,
       'lastUsed': Timestamp.fromDate(DateTime(2026, 5, 2)),
@@ -94,7 +94,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Fortryd'));
     await tester.pumpAndSettle();
-    expect((await doc('kaffe').get()).data()!['useCount'], 7);
+    expect((await doc('kaffepuder').get()).data()!['useCount'], 7);
     expect(tester.takeException(), isNull);
   });
 
@@ -113,7 +113,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Fortryd'));
     await tester.pumpAndSettle();
-    expect((await doc('kakao').get()).exists, isTrue);
+    expect((await doc('kakaonibs').get()).exists, isTrue);
   });
 
   testWidgets(
@@ -156,8 +156,8 @@ void main() {
       await tester.pump(const Duration(seconds: 10));
       await tester.pumpAndSettle();
       expect(find.byType(ScaffoldMessenger), findsOneWidget);
-      await doc('kaffe').set({
-        'name': 'Kaffe',
+      await doc('kaffepuder').set({
+        'name': 'Kaffepuder',
         'category': 'Kolonial',
         'useCount': 7,
         'lastUsed': Timestamp.fromDate(DateTime(2026, 5, 1)),

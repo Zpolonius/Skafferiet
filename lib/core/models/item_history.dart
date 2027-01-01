@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../features/grocery/grocery_defaults.dart';
+import '../data/grocery_catalog.dart';
 
 /// Grænser for en historikpost. Samme som for indkøbsvarer og faste varer, og
 /// de skal holdes i trit med `firestore.rules` (`item_history`).
@@ -42,6 +43,10 @@ class ItemHistoryEntry {
   final int useCount;
   final DateTime? lastUsed;
 
+  /// True for en standardvare fra [groceryCatalog], som husstanden ikke selv
+  /// har brugt. Findes ikke i Firestore.
+  final bool fromCatalog;
+
   const ItemHistoryEntry({
     required this.key,
     required this.name,
@@ -50,6 +55,7 @@ class ItemHistoryEntry {
     this.quantity,
     this.useCount = 1,
     this.lastUsed,
+    this.fromCatalog = false,
   });
 
   /// `null` hvis dokumentet mangler navn (så ignoreres det).
@@ -71,6 +77,28 @@ class ItemHistoryEntry {
       lastUsed: lastUsed is Timestamp ? lastUsed.toDate() : null,
     );
   }
+}
+
+/// Standardvarerne som forslag (bygges først, når de skal bruges).
+final List<ItemHistoryEntry> catalogEntries = List.unmodifiable([
+  for (final c in groceryCatalog)
+    ItemHistoryEntry(
+      key: itemHistoryKey(c.name)!,
+      name: c.name,
+      category: c.category,
+      unit: c.unit,
+      quantity: c.quantity,
+      useCount: 0,
+      fromCatalog: true,
+    ),
+]);
+
+/// Husstandens [history] og de standardvarer, den ikke selv har en udgave af
+/// (samme [itemHistoryKey] -> historikken vinder).
+List<ItemHistoryEntry> blendWithCatalog(Iterable<ItemHistoryEntry> history) {
+  final own = history.toList();
+  final keys = {for (final e in own) e.key};
+  return [...own, ...catalogEntries.where((e) => !keys.contains(e.key))];
 }
 
 /// Et varenavn eller en søgning, klar til sammenligning: små bogstaver og
@@ -99,7 +127,9 @@ bool matchesWordStart(String name, String query) {
 
 /// Op til [limit] forslag til det brugeren har skrevet. Matcher på starten af
 /// et ord (`hak` og `oks` finder begge `Hakket oksekød`), uanset store/små
-/// bogstaver. Mest brugte først, derefter senest brugte. En vare der er
+/// bogstaver. Historikken står altid før standardvarerne: mest brugte først,
+/// derefter senest brugte. Blandt standardvarerne kommer dem, hvis navn
+/// begynder med det skrevne, først. En vare der er
 /// identisk med det skrevne foreslås ikke (så er der intet at hjælpe med).
 List<ItemHistoryEntry> suggestItems(
   Iterable<ItemHistoryEntry> entries,
@@ -114,6 +144,13 @@ List<ItemHistoryEntry> suggestItems(
 
   final hits = entries.where(matches).toList()
     ..sort((a, b) {
+      if (a.fromCatalog != b.fromCatalog) return a.fromCatalog ? 1 : -1;
+      if (a.fromCatalog) {
+        // "mæ" skal give "Mælk" før "Laktosefri mælk".
+        final as = normalizeItemQuery(a.name).startsWith(q);
+        final bs = normalizeItemQuery(b.name).startsWith(q);
+        if (as != bs) return as ? -1 : 1;
+      }
       final byCount = b.useCount.compareTo(a.useCount);
       if (byCount != 0) return byCount;
       final al = a.lastUsed, bl = b.lastUsed;

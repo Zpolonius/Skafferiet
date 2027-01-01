@@ -105,10 +105,16 @@ void removeSuggestionWithUndo({
     }
   }
 
+  // Er varen også en standardvare, står den straks på listen igen: sig
+  // hvorfor, så det ikke ligner en fejl.
+  final removed = catalogEntries.any((e) => e.key == entry.key)
+      ? 'Forslag nulstillet'
+      : 'Forslag fjernet';
+
   present(
       (d, onVisible) => SnackBar(
             onVisible: onVisible,
-            content: const Text('Forslag fjernet'),
+            content: Text(removed),
             behavior: SnackBarBehavior.floating,
             duration: d,
             action: SnackBarAction(label: 'Fortryd', onPressed: restore),

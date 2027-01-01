@@ -26,8 +26,8 @@ class _SlowRepo implements ItemHistoryRepository {
   Stream<List<ItemHistoryEntry>> watch(String householdId) async* {
     yield [
       ItemHistoryEntry(
-          key: 'kaffe',
-          name: 'Kaffe',
+          key: 'kaffepuder',
+          name: 'Kaffepuder',
           category: 'Kolonial',
           useCount: 7,
           lastUsed: DateTime(2026, 5, 1)),

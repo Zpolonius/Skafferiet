@@ -126,8 +126,14 @@ final itemHistoryRepositoryProvider = Provider<ItemHistoryRepository>(
 /// tom liste – forslag er en hjælp, ikke en forudsætning for at tilføje varer.
 class ItemHistoryNotifier
     extends AutoDisposeStreamNotifier<List<ItemHistoryEntry>> {
+  /// True når strømmen fejlede: så er listen tom, fordi historikken er ukendt
+  /// – ikke fordi husstanden ingen har.
+  bool get failed => _failed;
+  bool _failed = false;
+
   @override
   Stream<List<ItemHistoryEntry>> build() async* {
+    _failed = false;
     final householdId =
         ref.watch(householdProvider.select((h) => h.householdId));
     if (householdId == null) {
@@ -143,10 +149,16 @@ class ItemHistoryNotifier
         .transform(
       StreamTransformer<List<ItemHistoryEntry>,
           List<ItemHistoryEntry>>.fromHandlers(
+        handleData: (entries, sink) {
+          _failed = false;
+          sink.add(entries);
+        },
         handleError: (e, st, sink) {
           developer.log('Kunne ikke hente varehistorik',
               error: e, name: 'item_history');
-          sink.add(const []);
+          _failed = true;
+          // En ny liste (ikke `const []`), så lytterne får besked.
+          sink.add(<ItemHistoryEntry>[]);
         },
       ),
     );
@@ -219,3 +231,19 @@ int _byRecency(ItemHistoryEntry a, ItemHistoryEntry b) {
 
 final itemHistoryProvider = StreamNotifierProvider.autoDispose<
     ItemHistoryNotifier, List<ItemHistoryEntry>>(ItemHistoryNotifier.new);
+
+/// De varer, der kan foreslås og genkendes på indkøbslisten: historikken
+/// blandet med standardvarerne (se [blendWithCatalog]).
+///
+/// Standardvarerne er kun med, når historikken er hentet. Ellers kunne en vare,
+/// husstanden selv har, blive gemt med standardvarens kategori oven i sin egen.
+final knownItemsProvider =
+    Provider.autoDispose<List<ItemHistoryEntry>>((ref) {
+  final history = ref.watch(itemHistoryProvider);
+  final entries = history.valueOrNull ?? const <ItemHistoryEntry>[];
+  final unknown = history.isLoading ||
+      history.hasError ||
+      ref.watch(itemHistoryProvider.notifier).failed ||
+      ref.watch(householdProvider.select((h) => h.householdId == null));
+  return unknown ? entries : blendWithCatalog(entries);
+});

@@ -220,8 +220,8 @@ void main() {
     });
 
     testWidgets('en forslag kan fjernes og kommer ikke igen', (tester) async {
-      await history().doc('æbler').set({
-        'name': 'Æbler',
+      await history().doc('æblegrød').set({
+        'name': 'Æblegrød',
         'category': 'Grønt',
         'useCount': 1,
         'lastUsed': Timestamp.fromDate(DateTime(2026, 5, 1)),
@@ -229,12 +229,12 @@ void main() {
       await pumpSheet(tester);
       await tester.enterText(find.byType(TextField).first, 'æb');
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('suggestion_æbler')), findsOneWidget);
+      expect(find.byKey(const ValueKey('suggestion_æblegrød')), findsOneWidget);
 
       await tester.tap(find.byTooltip('Fjern forslag'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('suggestion_æbler')), findsNothing);
-      expect((await history().doc('æbler').get()).exists, isFalse);
+      expect(find.byKey(const ValueKey('suggestion_æblegrød')), findsNothing);
+      expect((await history().doc('æblegrød').get()).exists, isFalse);
     });
 
     testWidgets('egne kategorier fra historikken vises som chips',

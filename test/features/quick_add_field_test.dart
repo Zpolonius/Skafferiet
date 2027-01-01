@@ -97,7 +97,7 @@ void main() {
     final items = await stored();
     expect(items, hasLength(1));
     expect(items.single['name'], 'Brød');
-    expect(items.single['category'], 'Andet');
+    expect(items.single['category'], 'Brød');
     expect(items.single['quantity'], '1');
     expect(items.single['unit'], 'stk');
     expect(items.single['source'], 'manual');

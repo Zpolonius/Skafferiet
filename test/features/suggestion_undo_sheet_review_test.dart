@@ -29,9 +29,9 @@ void main() {
         .collection('households')
         .doc('h1')
         .collection('item_history')
-        .doc('kaffe')
+        .doc('kaffepuder')
         .set({
-      'name': 'Kaffe',
+      'name': 'Kaffepuder',
       'category': 'Kolonial',
       'useCount': 7,
       'lastUsed': Timestamp.fromDate(DateTime(2026, 5, 1)),
@@ -133,7 +133,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     await tester.tap(find.text('Fortryd'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('suggestion_kaffe')), findsOneWidget);
+    expect(find.byKey(const ValueKey('suggestion_kaffepuder')), findsOneWidget);
   });
 
   testWidgets('SnackBaren er en live region (skærmlæser annoncerer den)',
