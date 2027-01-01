@@ -356,8 +356,10 @@ class _GroceryScreenState extends ConsumerState<GroceryScreen> {
         ),
       ),
       // I bunden, så rækkerne ikke flytter sig under fingeren, når den første
-      // vare krydses af.
+      // vare krydses af. Ikke under en søgning: den ville også flytte
+      // afkrydsede varer, der er skjult.
       bottomNavigationBar: !_isReorderMode &&
+              _query.isEmpty &&
               (items.valueOrNull?.any((i) => i.isChecked) ?? false)
           ? const MoveToPantryBar()
           : null,
