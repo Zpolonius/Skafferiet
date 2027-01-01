@@ -135,7 +135,7 @@ void main() {
       verifyNever(() => mockBatch.commit());
     });
 
-    test('Should return empty list when no householdId', () async {
+    test('henter stadig (ikke en tom liste), når der ikke er en husstand endnu', () async {
       when(() => mockAuth.authStateChanges()).thenAnswer((_) => Stream.value(mockUser));
 
       final container = ProviderContainer(
@@ -151,8 +151,11 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      final items = await container.read(groceryListProvider.future);
-      expect(items, isEmpty);
+      container.listen(groceryListProvider, (_, __) {});
+      await Future<void>.delayed(Duration.zero);
+      final state = container.read(groceryListProvider);
+      expect(state.isLoading, isTrue);
+      expect(state.hasValue, isFalse);
     });
 
     test('updateItem opdaterer kun de redigerbare felter', () async {
