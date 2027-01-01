@@ -63,6 +63,7 @@ class RecurringItem {
   });
 
   RecurringItem copyWith({
+    String? id,
     String? name,
     String? quantity,
     String? unit,
@@ -73,7 +74,7 @@ class RecurringItem {
     String? lastGroceryItemId,
   }) {
     return RecurringItem(
-      id: id,
+      id: id ?? this.id,
       name: name ?? this.name,
       quantity: quantity ?? this.quantity,
       unit: unit ?? this.unit,

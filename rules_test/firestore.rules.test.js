@@ -733,6 +733,41 @@ describe('fast genkøb', () => {
     await assertFails(setDoc(doc(db('eve'), 'households/HH_A/recurring_items/r3'), item('eve')));
   });
 
+  // Spejler RecurringItemsRepository.createAndAddNow (#34).
+  const addNow = (uid, createdBy = uid) => {
+    const s = db(uid);
+    const batch = writeBatch(s);
+    const id = 'rec_r5_2026-10-05';
+    batch.set(doc(s, 'households/HH_A/recurring_items/r5'),
+      { ...item(createdBy), nextDate: '2026-10-12', lastGroceryItemId: id });
+    batch.set(doc(s, `households/HH_A/grocery_list/${id}`), {
+      name: 'Mælk', quantity: '2', unit: 'l', category: 'Mejeri',
+      source: 'recurring', recurringId: 'r5', isChecked: false,
+    });
+    batch.set(doc(s, 'households/HH_A/item_history/mælk'), {
+      name: 'Mælk', category: 'Mejeri', unit: 'l', quantity: '2',
+      useCount: increment(1), lastUsed: serverTimestamp(),
+    }, { merge: true });
+    return batch.commit();
+  };
+
+  const nothingWritten = () => env.withSecurityRulesDisabled(async (ctx) => {
+    const s = ctx.firestore();
+    for (const p of ['recurring_items/r5', 'grocery_list/rec_r5_2026-10-05', 'item_history/mælk']) {
+      if ((await getDoc(doc(s, `households/HH_A/${p}`))).exists()) throw new Error(`${p} blev skrevet`);
+    }
+  });
+
+  test('på listen nu: et medlem skriver vare, genkøb og historik i ét batch', async () => {
+    await assertSucceeds(addNow('bob'));
+  });
+
+  test('på listen nu: eve og en forfalsket createdBy afvises, og intet skrives', async () => {
+    await assertFails(addNow('eve'));
+    await assertFails(addNow('bob', 'alice'));
+    await nothingWritten();
+  });
+
   test('en ny husstand må oprettes med en indkøbsdag', async () => {
     await assertSucceeds(setDoc(doc(db('carol'), 'households/SK-CAROL'), {
       name: 'Carols', members: ['carol'], admin: 'carol', shoppingWeekday: 5,

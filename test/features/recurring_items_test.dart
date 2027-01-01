@@ -25,6 +25,10 @@ final _now = DateTime(2026, 10, 1, 10);
 /// Falsk repository: husker kald i stedet for at skrive til Firestore.
 class FakeRecurringRepository implements RecurringItemsRepository {
   final created = <({RecurringItem item, String? link})>[];
+  final addedNow =
+      <({RecurringItem item, DateTime shoppingDate, DateTime now})>[];
+  Object? createError;
+  Completer<void>? blockAddNow;
   final updated = <RecurringItem>[];
   final deleted = <String>[];
   final processed = <String>[];
@@ -44,6 +48,14 @@ class FakeRecurringRepository implements RecurringItemsRepository {
   Future<void> create(String householdId, RecurringItem item,
       {String? linkGroceryItemId}) async {
     created.add((item: item, link: linkGroceryItemId));
+  }
+
+  @override
+  Future<void> createAndAddNow(String householdId, RecurringItem item,
+      {required DateTime shoppingDate, required DateTime now}) async {
+    if (createError != null) throw createError!;
+    addedNow.add((item: item, shoppingDate: shoppingDate, now: now));
+    await blockAddNow?.future;
   }
 
   @override
@@ -484,14 +496,119 @@ void main() {
       await tapVisible(tester, find.text('Hver 2. uge'));
       await tapVisible(tester, find.text('Gem som fast vare'));
 
-      final created = repo.created.single.item;
-      expect(created.name, 'Mælk'); // trimmet
-      expect(created.recurrence, const WeeklyRecurrence(2));
-      expect(created.nextDate, DateTime(2026, 10, 3));
+      expect(repo.addedNow, hasLength(1)); // på listen med det samme
+      expect(repo.created, isEmpty);
+      final added = repo.addedNow.single;
+      expect(added.item.name, 'Mælk'); // trimmet
+      expect(added.item.recurrence, const WeeklyRecurrence(2));
+      expect(added.shoppingDate, DateTime(2026, 10, 3));
+      expect(added.item.nextDate, DateTime(2026, 10, 17));
       expect(
-          find.text(
-              'Mælk er gemt som fast vare – første gang på listen: i morgen'),
+          find.text('Mælk er tilføjet og kommer igen hver 2. uge – '
+              'næste gang fre. 16. okt.'),
           findsOneWidget);
+    });
+
+    /// Åbner "Tilføj vare", skriver navnet og slår "Gentag automatisk" til.
+    Future<void> openRepeatingAdd(WidgetTester tester,
+        {int? shoppingWeekday}) async {
+      phoneSize(tester);
+      await tester.pumpWidget(app(
+        Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showAppBottomSheet(
+                context: context,
+                builder: (_) => const AddGroceryItemSheet(),
+              ),
+              child: const Text('Åbn'),
+            ),
+          ),
+        ),
+        shoppingWeekday: shoppingWeekday,
+      ));
+      await tester.tap(find.text('Åbn'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'Mælk');
+      await tapVisible(tester, find.byKey(const Key('add_repeat_switch')));
+    }
+
+    testWidgets('"Tilføj vare": ugentlig med valgt indkøbsdag viser næste gang',
+        (tester) async {
+      await openRepeatingAdd(tester);
+      expect(
+          find.text('Vælg jeres indkøbsdag for at se, hvornår varen kommer '
+              'på listen.'),
+          findsOneWidget);
+      await tapVisible(tester, find.text('Gem som fast vare'));
+      expect(find.text('Vælg jeres indkøbsdag'), findsOneWidget);
+      expect(repo.addedNow, isEmpty);
+
+      await tapVisible(tester, find.text('Lør'));
+      expect(
+          find.text('Kommer på indkøbslisten nu og igen fre. 9. okt. '
+              '(dagen før indkøb lør. 10. okt.)'),
+          findsOneWidget);
+
+      await tapVisible(tester, find.text('Gem som fast vare'));
+      expect(repo.weekdayChanges.single.weekday, DateTime.saturday);
+      expect(repo.addedNow.single.shoppingDate, DateTime(2026, 10, 3));
+      expect(repo.addedNow.single.item.nextDate, DateTime(2026, 10, 10));
+      expect(
+          find.text('Mælk er tilføjet og kommer igen hver uge – '
+              'næste gang fre. 9. okt.'),
+          findsOneWidget);
+      expect(find.byType(AddGroceryItemSheet), findsNothing);
+    });
+
+    testWidgets('"Tilføj vare": månedlig viser næste gang', (tester) async {
+      await openRepeatingAdd(tester, shoppingWeekday: DateTime.saturday);
+      await tapVisible(tester, find.text('Hver måned'));
+      // Den 1. er i dag: på listen nu, næste indkøb søn. 1. nov.
+      expect(
+          find.text('Kommer på indkøbslisten nu og igen lør. 31. okt. '
+              '(dagen før indkøb søn. 1. nov.)'),
+          findsOneWidget);
+
+      await tapVisible(tester, find.text('Gem som fast vare'));
+      expect(repo.addedNow.single.shoppingDate, DateTime(2026, 10, 1));
+      expect(repo.addedNow.single.item.nextDate, DateTime(2026, 11, 1));
+      expect(
+          find.text('Mælk er tilføjet og kommer igen hver måned d. 1. – '
+              'næste gang lør. 31. okt.'),
+          findsOneWidget);
+    });
+
+    testWidgets('"Tilføj vare": to hurtige tryk tilføjer kun varen én gang',
+        (tester) async {
+      await openRepeatingAdd(tester, shoppingWeekday: DateTime.saturday);
+      final save = find.widgetWithText(FilledButton, 'Gem som fast vare');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+      repo.blockAddNow = Completer<void>(); // serveren har ikke svaret endnu
+      await tester.tap(save);
+      await tester.tap(save); // før næste frame, så knappen er ikke slået fra
+      repo.blockAddNow!.complete();
+      await tester.pumpAndSettle();
+
+      expect(repo.addedNow, hasLength(1));
+      expect(find.text('Åbn'), findsOneWidget); // siden bag arket er der endnu
+    });
+
+    testWidgets('"Tilføj vare": en fejl beholder arket med en besked',
+        (tester) async {
+      repo.createError = Exception('offline');
+      await openRepeatingAdd(tester, shoppingWeekday: DateTime.saturday);
+      await tapVisible(tester, find.text('Gem som fast vare'));
+
+      expect(
+          find.text('Kunne ikke gemme. Tjek din forbindelse og prøv igen.'),
+          findsOneWidget);
+      expect(find.byType(AddGroceryItemSheet), findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(repo.created, isEmpty);
     });
 
     testWidgets('rediger-dialogen tilbyder fast genkøb', (tester) async {

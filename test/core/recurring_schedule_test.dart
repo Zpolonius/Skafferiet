@@ -26,6 +26,122 @@ RecurringItem _item({
     );
 
 void main() {
+  group('scheduleWhenAddedNow (på listen nu)', () {
+    void check(
+      Recurrence recurrence,
+      DateTime today, {
+      int? weekday,
+      required DateTime current,
+      required DateTime next,
+    }) {
+      final result = scheduleWhenAddedNow(recurrence, today,
+          shoppingWeekday: weekday);
+      expect(result.current, current);
+      expect(result.next, next);
+      expect(isDue(result.next, today), isFalse);
+    }
+
+    const sat = DateTime.saturday;
+    const weekly = WeeklyRecurrence(1);
+
+    test('ugentlig: onsdag med indkøb lørdag', () {
+      check(weekly, DateTime(2026, 10, 7),
+          weekday: sat,
+          current: DateTime(2026, 10, 10),
+          next: DateTime(2026, 10, 17));
+    });
+
+    test('hver 2. uge', () {
+      check(const WeeklyRecurrence(2), DateTime(2026, 10, 7),
+          weekday: sat,
+          current: DateTime(2026, 10, 10),
+          next: DateTime(2026, 10, 24));
+    });
+
+    test('indkøbsdag i dag, i morgen og i går', () {
+      check(weekly, DateTime(2026, 10, 10),
+          weekday: sat,
+          current: DateTime(2026, 10, 10),
+          next: DateTime(2026, 10, 17));
+      check(weekly, DateTime(2026, 10, 9),
+          weekday: sat,
+          current: DateTime(2026, 10, 10),
+          next: DateTime(2026, 10, 17));
+      check(weekly, DateTime(2026, 10, 11),
+          weekday: sat,
+          current: DateTime(2026, 10, 17),
+          next: DateTime(2026, 10, 24));
+    });
+
+    test('månedlig: den 15. fra den 11. og på selve dagen', () {
+      for (final day in [11, 15]) {
+        check(const MonthlyRecurrence(15), DateTime(2026, 10, day),
+            current: DateTime(2026, 10, 15), next: DateTime(2026, 11, 15));
+      }
+    });
+
+    test('den 31.: korte måneder, februar og skudår', () {
+      const last = MonthlyRecurrence(31);
+      check(last, DateTime(2027, 1, 31),
+          current: DateTime(2027, 1, 31), next: DateTime(2027, 2, 28));
+      check(last, DateTime(2027, 2, 10),
+          current: DateTime(2027, 2, 28), next: DateTime(2027, 3, 31));
+      check(last, DateTime(2027, 2, 28),
+          current: DateTime(2027, 2, 28), next: DateTime(2027, 3, 31));
+      check(last, DateTime(2027, 3, 1),
+          current: DateTime(2027, 3, 31), next: DateTime(2027, 4, 30));
+      check(last, DateTime(2028, 2, 29),
+          current: DateTime(2028, 2, 29), next: DateTime(2028, 3, 31));
+    });
+
+    test('årsskifte', () {
+      check(weekly, DateTime(2026, 12, 30),
+          weekday: sat,
+          current: DateTime(2027, 1, 2),
+          next: DateTime(2027, 1, 9));
+      check(const MonthlyRecurrence(15), DateTime(2026, 12, 20),
+          current: DateTime(2027, 1, 15), next: DateTime(2027, 2, 15));
+    });
+
+    test('skift til og fra sommertid giver stadig hele datoer', () {
+      check(weekly, DateTime(2026, 10, 21),
+          weekday: sat,
+          current: DateTime(2026, 10, 24),
+          next: DateTime(2026, 10, 31));
+      check(weekly, DateTime(2027, 3, 24),
+          weekday: sat,
+          current: DateTime(2027, 3, 27),
+          next: DateTime(2027, 4, 3));
+    });
+
+    test('klokkeslæt ignoreres', () {
+      check(weekly, DateTime(2026, 10, 10, 23, 59),
+          weekday: sat,
+          current: DateTime(2026, 10, 10),
+          next: DateTime(2026, 10, 17));
+    });
+
+    test('alle dage i et år: aldrig i fortiden og aldrig forfalden igen', () {
+      final rules = <(Recurrence, int?)>[
+        for (var weekday = 1; weekday <= 7; weekday++)
+          for (var weeks = 1; weeks <= 4; weeks++)
+            (WeeklyRecurrence(weeks), weekday),
+        for (var day = 1; day <= 31; day++) (MonthlyRecurrence(day), null),
+      ];
+      for (var offset = 0; offset < 366; offset++) {
+        final today = DateTime(2027, 1, 1 + offset);
+        for (final (recurrence, weekday) in rules) {
+          final result = scheduleWhenAddedNow(recurrence, today,
+              shoppingWeekday: weekday);
+          final reason = '${recurrence.label} $weekday $today';
+          expect(result.current.isBefore(today), isFalse, reason: reason);
+          expect(result.next.isAfter(result.current), isTrue, reason: reason);
+          expect(isDue(result.next, today), isFalse, reason: reason);
+        }
+      }
+    });
+  });
+
   group('nextWeekdayAfter', () {
     test('finder næste lørdag fra en torsdag', () {
       expect(nextWeekdayAfter(_thursday, DateTime.saturday),

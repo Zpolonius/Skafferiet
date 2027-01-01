@@ -24,6 +24,10 @@ class RecurrencePicker extends StatelessWidget {
 
   final bool enabled;
 
+  /// Lægges varen på listen med det samme ("Tilføj vare")? Så viser
+  /// forhåndsvisningen, hvornår den kommer igen.
+  final bool addsNow;
+
   const RecurrencePicker({
     super.key,
     required this.recurrence,
@@ -35,6 +39,7 @@ class RecurrencePicker extends StatelessWidget {
     this.savedRecurrence,
     this.savedNextDate,
     this.enabled = true,
+    this.addsNow = false,
   });
 
   static const _options = <Recurrence>[
@@ -55,13 +60,28 @@ class RecurrencePicker extends StatelessWidget {
     return recurrence.firstDate(today, shoppingWeekday: weekday);
   }
 
+  String _previewText() {
+    var next = _nextShoppingDate();
+    if (next == null) {
+      return 'Vælg jeres indkøbsdag for at se, hvornår varen kommer på listen.';
+    }
+    if (addsNow) {
+      next = scheduleWhenAddedNow(recurrence, today,
+              shoppingWeekday: _effectiveWeekday)
+          .next;
+    }
+    // Ingen afsluttende punktum: datoen kan selv ende på "okt."
+    return 'Kommer på indkøbslisten ${addsNow ? 'nu og igen ' : ''}'
+        '${formatShortDate(addToListDate(next), today: today)} '
+        '(dagen før indkøb ${formatShortDate(next, today: today)})';
+  }
+
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final colorScheme = Theme.of(context).colorScheme;
     final current = recurrence;
     final monthlyDay = current is MonthlyRecurrence ? current.dayOfMonth : 1;
-    final next = _nextShoppingDate();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -134,14 +154,7 @@ class RecurrencePicker extends StatelessWidget {
           ),
         ],
         const SizedBox(height: 16),
-        _PreviewBox(
-          text: next == null
-              ? 'Vælg jeres indkøbsdag for at se, hvornår varen kommer på listen.'
-              // Ingen afsluttende punktum: datoen kan selv ende på "okt."
-              : 'Kommer på indkøbslisten '
-                  '${formatShortDate(addToListDate(next), today: today)} '
-                  '(dagen før indkøb ${formatShortDate(next, today: today)})',
-        ),
+        _PreviewBox(text: _previewText()),
       ],
     );
   }

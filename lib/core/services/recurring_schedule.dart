@@ -6,6 +6,8 @@
 /// ved skift til/fra sommertid kun er 23 eller 25 timer langt.
 library;
 
+import '../models/recurrence.dart';
+
 /// Hvor mange dage før indkøbsdagen varen skal på listen.
 const daysBeforeShopping = 1;
 
@@ -56,6 +58,27 @@ DateTime advancePastToday(
     next = following(next);
   }
   return next;
+}
+
+/// Datoerne for en fast vare, der lægges på listen med det samme.
+///
+/// `current` er den indkøbsdag, varen på listen nu hører til: første
+/// forekomst i dag eller senere (er i dag indkøbsdag, er det i dag). `next`
+/// er den næste indkøbsdag efter den, som ikke allerede er forfalden – så
+/// varen ikke lægges på listen igen samme dag.
+({DateTime current, DateTime next}) scheduleWhenAddedNow(
+  Recurrence recurrence,
+  DateTime today, {
+  int? shoppingWeekday,
+}) {
+  final day = dateOnly(today);
+  // `firstDate` giver en dato *efter* den givne dag, så der regnes fra i går.
+  final current = recurrence.firstDate(addDays(day, -1),
+      shoppingWeekday: shoppingWeekday);
+  return (
+    current: current,
+    next: advancePastToday(current, day, recurrence.following),
+  );
 }
 
 /// Når husstanden skifter indkøbsdag, flyttes en ugentlig vare til den nye
