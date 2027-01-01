@@ -8,7 +8,10 @@ import 'package:skafferiet/features/legal/privacy_policy_screen.dart';
 void main() {
   test('docs/PRIVACY_POLICY.md er i trit med teksten i appen', () {
     // Fejler den: kør `dart run tool/export_privacy_policy.dart`.
-    expect(File('docs/PRIVACY_POLICY.md').readAsStringSync(), privacyPolicyMarkdown());
+    // Git kan tjekke filen ud med CRLF på Windows; kun linjeskiftet udlignes.
+    final exported =
+        File('docs/PRIVACY_POLICY.md').readAsStringSync().replaceAll('\r\n', '\n');
+    expect(exported, privacyPolicyMarkdown());
   });
 
   test('politikken nævner det Apple og GDPR kræver', () {

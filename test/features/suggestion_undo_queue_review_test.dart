@@ -189,12 +189,15 @@ void main() {
     final repo = await useRejectLater();
     await tester.binding.setSurfaceSize(const Size(400, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
     await tester.pumpWidget(UncontrolledProviderScope(
       container: container,
       child: MaterialApp(
         theme: AppTheme.lightTheme,
-        home: const Scaffold(
-          body: SingleChildScrollView(child: QuickAddField()),
+        home: Scaffold(
+          body: SingleChildScrollView(
+              child: QuickAddField(controller: controller)),
         ),
       ),
     ));

@@ -170,13 +170,17 @@ void main() {
       {bool showField = true}) async {
     await tester.binding.setSurfaceSize(const Size(360, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
     await tester.pumpWidget(UncontrolledProviderScope(
       container: container,
       child: MaterialApp(
         theme: AppTheme.lightTheme,
         home: Scaffold(
           body: SingleChildScrollView(
-              child: showField ? const QuickAddField() : const SizedBox()),
+              child: showField
+                  ? QuickAddField(controller: controller)
+                  : const SizedBox()),
           floatingActionButton: Builder(
             builder: (context) => FloatingActionButton(
               onPressed: () => showAppBottomSheet(
@@ -326,13 +330,13 @@ void main() {
       await tester.enterText(f, 'brød');
       await tester.pump();
       expect(quick(tester).focusNode!.hasFocus, isTrue);
-      expect(_semanticsHasLabel(tester, 'Tilføj vare'), isTrue);
+      expect(_semanticsHasLabel(tester, 'Søg eller tilføj vare'), isTrue);
 
       await tester.tap(find.byTooltip('Sorter liste'));
       await tester.pumpAndSettle();
       final hidden = quick(tester);
       final hasFocus = hidden.focusNode!.hasFocus;
-      final inSemantics = _semanticsHasLabel(tester, 'Tilføj vare');
+      final inSemantics = _semanticsHasLabel(tester, 'Søg eller tilføj vare');
       // Hardware-Enter / "Done" mens feltet er skjult:
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();

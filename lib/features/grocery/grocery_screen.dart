@@ -14,6 +14,7 @@ import 'edit_grocery_item_dialog.dart';
 import 'grocery_defaults.dart';
 import 'grocery_provider.dart';
 import 'grocery_quantity_label.dart';
+import 'grocery_search.dart';
 import 'quick_add_field.dart';
 import 'recurring/recurring_item_sheet.dart';
 import 'recurring/recurring_items_provider.dart';
@@ -29,6 +30,25 @@ class GroceryScreen extends ConsumerStatefulWidget {
 class _GroceryScreenState extends ConsumerState<GroceryScreen> {
   String? _selectedCategory; // null = Alle
   bool _isReorderMode = false;
+  final _searchController = TextEditingController();
+  String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _searchController.addListener(_onSearchChanged);
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _onSearchChanged() {
+    final query = grocerySearchQuery(_searchController.text);
+    if (query != _query) setState(() => _query = query);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -41,7 +61,12 @@ class _GroceryScreenState extends ConsumerState<GroceryScreen> {
             final uniqueCategories =
                 sortGroceryCategories(itemsList.map((i) => i.category).toSet());
 
-            final filtered = _selectedCategory == null
+            // En søgning går på tværs af kategorierne: ellers kunne en vare se
+            // ud til at mangle, selv om den står på listen.
+            final isSearching = _query.isNotEmpty;
+            final filtered = isSearching
+                ? searchGroceryItems(itemsList, _query)
+                : _selectedCategory == null
                 ? itemsList
                 : itemsList
                     .where((i) => i.category == _selectedCategory)
@@ -70,7 +95,8 @@ class _GroceryScreenState extends ConsumerState<GroceryScreen> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            // Giver plads til knapperne på en smal telefon.
+                            // Giver plads til knapperne på smalle skærme og
+                            // ved stor tekst.
                             Expanded(
                               child: Row(
                                 children: [
@@ -115,16 +141,6 @@ class _GroceryScreenState extends ConsumerState<GroceryScreen> {
                                       }
                                     }),
                                   ),
-                                if (itemsList.any((i) => i.isChecked))
-                                  IconButton(
-                                    icon: Icon(
-                                        Icons.delete_sweep_outlined,
-                                        color: context.colors.primary),
-                                    onPressed: () => ref
-                                        .read(groceryListProvider.notifier)
-                                        .clearCheckedItems(),
-                                    tooltip: 'Fjern markerede',
-                                  ),
                                 PopupMenuButton<String>(
                                   icon: Icon(Icons.more_vert,
                                       color: context.colors.outline),
@@ -150,17 +166,22 @@ class _GroceryScreenState extends ConsumerState<GroceryScreen> {
                                         ],
                                       ),
                                     ),
-                                    const PopupMenuItem(
-                                      value: 'clear_checked',
-                                      child: Row(
-                                        children: [
-                                          Icon(Icons.check_box_outlined,
-                                              size: 20),
-                                          SizedBox(width: 12),
-                                          Text('Fjern markerede'),
-                                        ],
+                                    // Ikke under en søgning: den ville også
+                                    // fjerne markerede varer, der er skjult.
+                                    if (!isSearching &&
+                                        itemsList.any((i) => i.isChecked))
+                                      const PopupMenuItem(
+                                        value: 'clear_checked',
+                                        child: Row(
+                                          children: [
+                                            Icon(Icons.delete_sweep_outlined,
+                                                size: 20),
+                                            SizedBox(width: 12),
+                                            Flexible(
+                                                child: Text('Fjern markerede')),
+                                          ],
+                                        ),
                                       ),
-                                    ),
                                     PopupMenuItem(
                                       value: 'clear_all',
                                       child: Row(
@@ -191,11 +212,15 @@ class _GroceryScreenState extends ConsumerState<GroceryScreen> {
                           offstage: _isReorderMode,
                           child: ExcludeFocus(
                             excluding: _isReorderMode,
-                            child: const QuickAddField(
-                                key: ValueKey('quick_add_field')),
+                            child: QuickAddField(
+                              key: const ValueKey('quick_add_field'),
+                              controller: _searchController,
+                            ),
                           ),
                         ),
-                        if (itemsList.isNotEmpty && !_isReorderMode) ...[
+                        if (itemsList.isNotEmpty &&
+                            !_isReorderMode &&
+                            !isSearching) ...[
                           const SizedBox(height: 12),
                           _CategoryFilterRow(
                             categories: uniqueCategories,
@@ -239,7 +264,22 @@ class _GroceryScreenState extends ConsumerState<GroceryScreen> {
                       onAction: () => _showAddItemSheet(context),
                     ),
                   )
-                else if (filtered.isEmpty)
+                else if (filtered.isEmpty && isSearching && !_isReorderMode)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          'Står ikke på listen endnu.',
+                          textAlign: TextAlign.center,
+                          style: context.text.bodyMedium?.copyWith(
+                              color: context.colors.onSurfaceVariant),
+                        ),
+                      ),
+                    ),
+                  )
+                else if (filtered.isEmpty && !_isReorderMode)
                   SliverFillRemaining(
                     hasScrollBody: false,
                     child: EmptyStateWidget(
@@ -316,8 +356,10 @@ class _GroceryScreenState extends ConsumerState<GroceryScreen> {
         ),
       ),
       // I bunden, så rækkerne ikke flytter sig under fingeren, når den første
-      // vare krydses af.
+      // vare krydses af. Ikke under en søgning: den ville også flytte
+      // afkrydsede varer, der er skjult.
       bottomNavigationBar: !_isReorderMode &&
+              _query.isEmpty &&
               (items.valueOrNull?.any((i) => i.isChecked) ?? false)
           ? const MoveToPantryBar()
           : null,
