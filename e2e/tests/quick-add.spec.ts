@@ -9,9 +9,9 @@ import type { Page } from '@playwright/test';
  * en vare fra historikken får sin kategori.
  */
 
-/** Feltet øverst (ikke knappen "Tilføj vare" nederst, som har samme navn). */
+/** Søg-og-tilføj-feltet øverst på listen. */
 function quickField(page: Page) {
-  return page.getByRole('textbox', { name: /Tilføj vare/ });
+  return page.getByRole('textbox', { name: /Søg eller tilføj vare/ });
 }
 
 /** Klikker i feltet én gang og venter til Flutters skjulte input har fokus. */
@@ -112,6 +112,48 @@ test.describe('hurtig-tilføj på indkøbslisten (#33)', () => {
     await expect
       .poll(async () => (await readCollection(`households/${user.householdId}/item_history`)).map((h) => h.useCount).sort())
       .toEqual([4, 4]);
+  });
+
+  test('feltet filtrerer listen, og en vare der mangler kan oprettes', async ({ page }) => {
+    const user = await seedHousehold();
+    const grocery = (id: string, name: string, category: string) =>
+      setDoc(`households/${user.householdId}/grocery_list/${id}`, {
+        name,
+        category,
+        quantity: '1',
+        unit: 'stk',
+        imageUrl: null,
+        isChecked: false,
+        source: 'manual',
+        createdAt: Date.now(),
+      });
+    await grocery('g1', 'Kokosmælk', 'Kolonial');
+    await grocery('g2', 'Bananer', 'Frugt & Grønt');
+    await login(page, user);
+    await openTab(page, 'Indkøb');
+    await expect(flt(page, 'Bananer')).toBeVisible();
+
+    await focusQuickField(page);
+    await typeFocused(page, 'mælk');
+    await expect(flt(page, 'Kokosmælk')).toBeVisible();
+    await expect(flt(page, 'Bananer')).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Ryd søgning' }).click();
+    await expect(flt(page, 'Bananer')).toBeVisible();
+
+    // Browseren er et øjeblik om at give feltet fokus igen efter klikket på ×:
+    // skriv forfra, indtil appen har fået teksten.
+    await expect(async () => {
+      await page.keyboard.press('Control+A');
+      await page.keyboard.type('rugbrød', { delay: 20 });
+      await expect(page.getByRole('button', { name: /Tilføj Rugbrød til listen/ })).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
+    await expect(flt(page, 'Står ikke på listen endnu.')).toBeVisible();
+    await page.getByRole('button', { name: /Tilføj Rugbrød til listen/ }).click();
+    await expect(flt(page, 'Bananer')).toBeVisible();
+    await expect
+      .poll(async () => (await groceries(user.householdId)).map((i) => i.name).sort())
+      .toEqual(['Bananer', 'Kokosmælk', 'Rugbrød']);
   });
 
   test('en vare der kommer i historikken mens listen er åben foreslås uden at skifte fane', async ({ page }) => {

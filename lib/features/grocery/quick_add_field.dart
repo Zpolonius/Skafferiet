@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:developer' as developer;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,27 +14,32 @@ import '../../shared/widgets/add_grocery_item_sheet.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/item_suggestion_list.dart';
 import 'grocery_provider.dart';
+import 'grocery_search.dart';
 import 'item_history_provider.dart';
 import 'suggestion_removal.dart';
 
-/// Feltet øverst på indkøbslisten: skriv en vare og tryk Enter, så ligger den
-/// på listen med det samme – og feltet er klar til den næste. "2 l mælk"
+/// Feltet øverst på indkøbslisten, der både søger og tilføjer. Mens man
+/// skriver, filtrerer skærmen listen (se `grocery_search.dart`); står varen der
+/// ikke, vises forslag fra historikken. Enter eller rækken "Tilføj …" lægger
+/// varen på listen med det samme – og feltet er klar til den næste. "2 l mælk"
 /// læses som mængde + enhed + navn. Kendes varen fra husstandens historik, får
 /// den sin kategori, ellers "Andet". "Flere valg" åbner det fulde ark.
 class QuickAddField extends ConsumerStatefulWidget {
-  const QuickAddField({super.key});
+  /// Ejes af skærmen, så den kan filtrere listen på teksten.
+  final TextEditingController controller;
+
+  const QuickAddField({super.key, required this.controller});
 
   @override
   ConsumerState<QuickAddField> createState() => _QuickAddFieldState();
 }
 
 class _QuickAddFieldState extends ConsumerState<QuickAddField> {
-  final _controller = TextEditingController();
+  TextEditingController get _controller => widget.controller;
   final _focus = FocusNode();
 
   @override
   void dispose() {
-    _controller.dispose();
     _focus.dispose();
     super.dispose();
   }
@@ -49,9 +55,26 @@ class _QuickAddFieldState extends ConsumerState<QuickAddField> {
   }
 
   void _clearAndKeepFocus() {
+    final hadFocus = _focus.hasFocus;
     _controller.clear();
     setState(() {});
     _focus.requestFocus();
+    if (kIsWeb && !hadFocus) _restoreBrowserFocus();
+  }
+
+  /// Knappen man trykkede på (× eller "Tilføj …") tog fokus og forsvinder nu.
+  /// På web ryger browserens fokus med den, mens Flutter tror at feltet har
+  /// det, og så kan man ikke skrive i feltet igen. Når knappen er væk, slippes
+  /// og tages fokus derfor én gang, så browseren følger med.
+  void _restoreBrowserFocus() {
+    final binding = WidgetsBinding.instance;
+    binding.addPostFrameCallback((_) => Timer.run(() {
+          if (!mounted) return;
+          _focus.unfocus();
+          binding.addPostFrameCallback((_) {
+            if (mounted) _focus.requestFocus();
+          });
+        }));
   }
 
   /// Lægger varen på listen uden at vente på serverens svar (virker også
@@ -121,14 +144,20 @@ class _QuickAddFieldState extends ConsumerState<QuickAddField> {
     final history = ref.watch(itemHistoryProvider).valueOrNull ??
         const <ItemHistoryEntry>[];
     final parsed = parseQuickAdd(_controller.text);
-    final suggestions = suggestItems(history, parsed.name);
+    final query = grocerySearchQuery(_controller.text);
+    final onList = ref.watch(groceryListProvider.select(
+        (items) => isOnGroceryList(items.valueOrNull ?? const [], query)));
+    final suggestions = onList
+        ? const <ItemHistoryEntry>[]
+        : suggestItems(history, parsed.name);
+    final newItem = resolveQuickAdd(_controller.text, history);
     final hasText = _controller.text.trim().isNotEmpty;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Semantics(
-          label: 'Tilføj vare',
+          label: 'Søg eller tilføj vare',
           child: TextField(
             controller: _controller,
             focusNode: _focus,
@@ -141,24 +170,25 @@ class _QuickAddFieldState extends ConsumerState<QuickAddField> {
             decoration: InputDecoration(
               counterText: '',
               // Som widget uden semantik, så skærmlæseren ikke siger det samme
-              // to gange (label "Tilføj vare" + pladsholder).
+              // to gange (label + pladsholder).
               hint: ExcludeSemantics(
                 child: Text(
-                  'Tilføj vare…',
+                  'Søg eller tilføj vare…',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: context.text.bodyLarge
                       ?.copyWith(color: context.colors.onSurfaceVariant),
                 ),
               ),
-              prefixIcon: Icon(Icons.add, color: context.colors.outline),
+              prefixIcon: Icon(Icons.search, color: context.colors.outline),
               suffixIcon: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (hasText)
                     IconButton(
-                      onPressed: _submit,
-                      icon: Icon(Icons.check_rounded,
-                          color: context.colors.primary),
-                      tooltip: 'Tilføj',
+                      onPressed: _clearAndKeepFocus,
+                      icon: Icon(Icons.close, color: context.colors.outline),
+                      tooltip: 'Ryd søgning',
                       constraints:
                           const BoxConstraints(minWidth: 48, minHeight: 48),
                     ),
@@ -203,7 +233,75 @@ class _QuickAddFieldState extends ConsumerState<QuickAddField> {
                   ),
                 ),
         ),
+        if (newItem != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: _AddItemRow(item: newItem, onTap: _submit),
+          ),
       ],
+    );
+  }
+}
+
+/// Opretter det skrevne som en vare, fx `Tilføj "Mælk"` med `2 l · Mejeri`
+/// nedenunder, så man ser hvad der bliver lagt på listen.
+class _AddItemRow extends StatelessWidget {
+  final QuickAddItem item;
+  final VoidCallback onTap;
+
+  const _AddItemRow({required this.item, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final details = '${item.quantity} ${item.unit} · ${item.category}';
+    return Semantics(
+      button: true,
+      label: 'Tilføj ${item.name} til listen, $details',
+      // excludeSemantics fjerner også InkWell'ens tryk, så det sættes her.
+      onTap: onTap,
+      excludeSemantics: true,
+      child: Material(
+        key: const ValueKey('quick_add_row'),
+        color: context.colors.primaryFixed,
+        borderRadius: BorderRadius.circular(12),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Row(
+                children: [
+                  Icon(Icons.add, color: context.colors.primary),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Tilføj "${item.name}"',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.text.bodyLarge?.copyWith(
+                            color: context.colors.primary,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        Text(
+                          details,
+                          style: context.text.bodySmall?.copyWith(
+                              color: context.colors.onPrimaryFixedVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
