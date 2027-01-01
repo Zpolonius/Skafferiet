@@ -9,6 +9,7 @@ import '../../shared/widgets/empty_state_widget.dart';
 import '../../shared/widgets/image_viewer.dart';
 import '../../shared/widgets/profile_avatar.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
+import '../pantry/move_to_pantry_bar.dart';
 import 'edit_grocery_item_dialog.dart';
 import 'grocery_defaults.dart';
 import 'grocery_provider.dart';
@@ -354,6 +355,14 @@ class _GroceryScreenState extends ConsumerState<GroceryScreen> {
           error: (err, stack) => Center(child: Text('Fejl: $err')),
         ),
       ),
+      // I bunden, så rækkerne ikke flytter sig under fingeren, når den første
+      // vare krydses af. Ikke under en søgning: den ville også flytte
+      // afkrydsede varer, der er skjult.
+      bottomNavigationBar: !_isReorderMode &&
+              _query.isEmpty &&
+              (items.valueOrNull?.any((i) => i.isChecked) ?? false)
+          ? const MoveToPantryBar()
+          : null,
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showAddItemSheet(context),
         label: const Text('Tilføj vare'),

@@ -232,6 +232,18 @@ void main() {
       expect(await names(), ['Mælk']);
     });
 
+    testWidgets('"Flyt til Køleskabet" findes kun uden for en søgning',
+        (tester) async {
+      await seed('Mælk', 'Mejeri');
+      await seed('Bananer', 'Frugt & Grønt', checked: true);
+      await pump(tester);
+      expect(find.text('Flyt til Køleskabet'), findsOneWidget);
+      await type(tester, 'mælk');
+      expect(find.text('Flyt til Køleskabet'), findsNothing);
+      await type(tester, '');
+      expect(find.text('Flyt til Køleskabet'), findsOneWidget);
+    });
+
     for (final (width, scale) in [(360.0, 1.0), (320.0, 1.0), (320.0, 2.0)]) {
       testWidgets('topbjælken kan være på $width px med tekst x$scale',
           (tester) async {

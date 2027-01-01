@@ -13,6 +13,10 @@ const defaultGroceryCategories = [
   'Andet',
 ];
 
+/// Kategorien for varer der ikke er madvarer, og som derfor ikke skal i
+/// Køleskabet.
+const nonFoodGroceryCategory = 'Husholdning';
+
 const defaultGroceryUnits = [
   'stk',
   'g',
