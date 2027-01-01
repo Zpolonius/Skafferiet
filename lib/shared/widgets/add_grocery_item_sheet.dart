@@ -111,6 +111,9 @@ class _AddGroceryItemSheetState extends ConsumerState<AddGroceryItemSheet> {
   }
 
   Future<void> _submit() async {
+    // To hurtige tryk må ikke oprette den faste vare (og varen på listen) to
+    // gange.
+    if (_isSaving) return;
     final name = canonicalItemName(_nameController.text,
         ref.read(itemHistoryProvider).valueOrNull ?? const []);
     final quantity = _quantityController.text.trim();
@@ -176,7 +179,9 @@ class _AddGroceryItemSheetState extends ConsumerState<AddGroceryItemSheet> {
         chosen: _recurrence is WeeklyRecurrence ? _chosenWeekday : null,
         items: ref.read(recurringItemsProvider).valueOrNull ?? const [],
       );
-      await service.create(
+      // Brugeren står og mangler varen: den på listen nu, og igen om en
+      // periode.
+      final next = await service.createAndAddNow(
         householdId,
         RecurringItemDraft(
           name: name,
@@ -191,14 +196,15 @@ class _AddGroceryItemSheetState extends ConsumerState<AddGroceryItemSheet> {
       );
       if (!mounted) return;
       final today = dateOnly(ref.read(clockProvider)());
-      final first =
-          addToListDate(_recurrence.firstDate(today, shoppingWeekday: weekday));
+      final label = _recurrence.label;
+      final interval = label[0].toLowerCase() + label.substring(1);
       final messenger = ScaffoldMessenger.of(context);
       Navigator.pop(context, true);
       messenger.showSnackBar(SnackBar(
+        // Ingen afsluttende punktum: datoen kan selv ende på "okt."
         content: Text(
-          '$name er gemt som fast vare – første gang på listen: '
-          '${formatShortDate(first, today: today)}',
+          '$name er tilføjet og kommer igen $interval – næste gang '
+          '${formatShortDate(addToListDate(next), today: today)}',
         ),
       ));
     } catch (e) {
@@ -457,6 +463,7 @@ class _AddGroceryItemSheetState extends ConsumerState<AddGroceryItemSheet> {
                 onWeekdayChanged: (d) => setState(() => _chosenWeekday = d),
                 today: dateOnly(ref.watch(clockProvider)()),
                 enabled: !_isSaving,
+                addsNow: true,
               ),
             ],
             if (_error != null) ...[

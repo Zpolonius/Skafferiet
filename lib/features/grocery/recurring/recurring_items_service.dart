@@ -44,14 +44,8 @@ class RecurringItemsService {
     required String createdBy,
     String? linkGroceryItemId,
   }) {
-    final item = RecurringItem(
-      id: '',
-      name: draft.name,
-      quantity: draft.quantity,
-      unit: draft.unit,
-      category: draft.category,
-      imageUrl: draft.imageUrl,
-      recurrence: draft.recurrence,
+    final item = _newItem(
+      draft,
       nextDate:
           draft.recurrence.firstDate(_today, shoppingWeekday: shoppingWeekday),
       createdBy: createdBy,
@@ -60,6 +54,48 @@ class RecurringItemsService {
     return _repository.create(householdId, item,
         linkGroceryItemId: linkGroceryItemId);
   }
+
+  /// Opretter en fast vare, der skal bruges nu: den lægges på listen med det
+  /// samme og kommer igen en periode senere. Returnerer den næste
+  /// indkøbsdato.
+  Future<DateTime> createAndAddNow(
+    String householdId,
+    RecurringItemDraft draft, {
+    required int? shoppingWeekday,
+    required String createdBy,
+  }) async {
+    final now = _now();
+    final dates = scheduleWhenAddedNow(draft.recurrence, now,
+        shoppingWeekday: shoppingWeekday);
+    await _repository.createAndAddNow(
+      householdId,
+      _newItem(draft,
+          nextDate: dates.next, createdBy: createdBy, createdAt: now),
+      shoppingDate: dates.current,
+      now: now,
+    );
+    return dates.next;
+  }
+
+  /// En endnu ikke gemt fast vare; ID'et tildeles af repository'et.
+  RecurringItem _newItem(
+    RecurringItemDraft draft, {
+    required DateTime nextDate,
+    required String createdBy,
+    required DateTime createdAt,
+  }) =>
+      RecurringItem(
+        id: '',
+        name: draft.name,
+        quantity: draft.quantity,
+        unit: draft.unit,
+        category: draft.category,
+        imageUrl: draft.imageUrl,
+        recurrence: draft.recurrence,
+        nextDate: nextDate,
+        createdBy: createdBy,
+        createdAt: createdAt,
+      );
 
   /// Ændres intervallet, starter varen forfra fra næste indkøbsdag. Ellers
   /// beholdes den planlagte dato.

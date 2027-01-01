@@ -19,6 +19,16 @@ abstract interface class RecurringItemsRepository {
     String? linkGroceryItemId,
   });
 
+  /// Opretter [item] og lægger samtidig varen på listen til indkøbet
+  /// [shoppingDate] – i én samlet skrivning. [item] skal allerede have den
+  /// efterfølgende indkøbsdato som `nextDate`.
+  Future<void> createAndAddNow(
+    String householdId,
+    RecurringItem item, {
+    required DateTime shoppingDate,
+    required DateTime now,
+  });
+
   /// Gemmer de felter brugeren kan redigere. `nextDate` gemmes også, da den
   /// ændres når intervallet ændres.
   Future<void> update(String householdId, RecurringItem item);
@@ -95,6 +105,31 @@ class FirestoreRecurringItemsRepository implements RecurringItemsRepository {
         'recurringId': ref.id,
       });
     }
+    await batch.commit();
+  }
+
+  @override
+  Future<void> createAndAddNow(
+    String householdId,
+    RecurringItem item, {
+    required DateTime shoppingDate,
+    required DateTime now,
+  }) async {
+    final ref = _items(householdId).doc();
+    // Samme ID, kilde og kobling som når `processOccurrence` tilføjer varen.
+    final grocery = item.copyWith(id: ref.id).toGroceryItem(shoppingDate, now);
+    final batch = _firestore.batch();
+    batch.set(ref, {...item.toMap(), 'lastGroceryItemId': grocery.id});
+    batch.set(_groceries(householdId).doc(grocery.id), grocery.toMap());
+    ItemHistoryWriter.addToBatch(
+      batch,
+      _firestore,
+      householdId,
+      name: grocery.name,
+      category: grocery.category,
+      unit: grocery.unit,
+      quantity: grocery.quantity,
+    );
     await batch.commit();
   }
 
