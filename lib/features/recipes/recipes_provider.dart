@@ -5,6 +5,7 @@ import '../../core/models/recipe.dart';
 import '../../core/services/recipe_sharing.dart';
 import '../auth/auth_provider.dart';
 import '../profile/household_provider.dart';
+import 'rating_provider.dart';
 import 'recipe_mapping.dart';
 
 class RecipesNotifier extends StreamNotifier<List<Recipe>> {
@@ -80,7 +81,21 @@ class RecipesNotifier extends StreamNotifier<List<Recipe>> {
       fields['authorName'] = FieldValue.delete();
     }
 
-    await _firestore.collection('recipes').doc(updatedRecipe.id).update(fields);
+    final recipeRef = _firestore.collection('recipes').doc(updatedRecipe.id);
+    final publishing = updatedRecipe.isShared &&
+        data['visibility'] != RecipeVisibility.public.key;
+    if (!publishing) {
+      await recipeRef.update(fields);
+      return;
+    }
+
+    // Man kan ikke bedømme sin egen delte opskrift (#32): en bedømmelse givet,
+    // mens den var privat, fjernes i samme batch (reglerne kræver det).
+    final batch = _firestore.batch()
+      ..delete(recipeRef.collection('ratings').doc(user.uid))
+      ..update(recipeRef, fields);
+    await batch.commit();
+    ref.invalidate(ratingSummaryProvider(updatedRecipe.id));
   }
 
   /// Holder op med at dele en opskrift: den bliver kun synlig for husstanden,

@@ -574,17 +574,30 @@ service cloud.firestore {
       // would be true for every document in an unfiltered list query, so any
       // user could list other households' private recipes (#54). Global
       // recipes carry an explicit householdId: null.
-      allow read: if isSignedIn() && (
-        resource.data.get('visibility', 'household') == 'public' ||
-        resource.data.householdId == null ||
-        (
-          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-          resource.data.householdId == currentUserHouseholdId() &&
-          isMember(currentUserHouseholdId())
-        )
-      );
+      // Også brugt af bedømmelserne (ratings) herunder, så de altid har samme
+      // læseadgang som opskriften.
+      function canReadRecipe(d) {
+        return d.get('visibility', 'household') == 'public' ||
+               d.householdId == null ||
+               (
+                 exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+                 d.householdId == currentUserHouseholdId() &&
+                 isMember(currentUserHouseholdId())
+               );
+      }
+
+      allow read: if isSignedIn() && canReadRecipe(resource.data);
+
+      // Bedøm-så-del (#32): man kan bedømme sin egen private opskrift, men ikke
+      // tage bedømmelsen med, når den deles. Appen sletter den i samme batch.
+      function noOwnRating() {
+        return !existsAfter(
+          /databases/$(database)/documents/recipes/$(recipeId)/ratings/$(request.auth.uid));
+      }
 
       allow create: if isSignedIn() &&
+                       (request.resource.data.get('visibility', 'household') != 'public' ||
+                        noOwnRating()) &&
                        validNutrition(request.resource.data) &&
                        validInstructions(request.resource.data) &&
                        validSharing(request.resource.data) &&
@@ -606,6 +619,9 @@ service cloud.firestore {
                           validTitleLower(request.resource.data)) &&
                          publishAllowed() &&
                          visibilityUnlocked() &&
+                         (!changedKeys().hasAny(['visibility']) ||
+                          request.resource.data.get('visibility', 'household') != 'public' ||
+                          noOwnRating()) &&
                          !changedKeys().hasAny(['householdId', 'createdBy']) &&
                          (
                            (!isGlobal() && isMember(resource.data.householdId)) ||
@@ -629,6 +645,56 @@ service cloud.firestore {
                         exists(householdPath(resource.data.householdId)) &&
                         get(householdPath(resource.data.householdId)).data.get('admin', null) == request.auth.uid)
                      );
+
+      // ── Bedømmelser (#32) ────────────────────────────────────────────────
+      // Én pr. bruger pr. opskrift (doc-id = uid). Gennemsnittet beregnes af
+      // appen med en aggregering og gemmes aldrig på opskriften.
+      match /ratings/{ratingUid} {
+        function recipe() {
+          return get(/databases/$(database)/documents/recipes/$(recipeId)).data;
+        }
+
+        // Skaberen må kun bedømme sin egen opskrift, mens den er husstandens
+        // egen (ikke delt, skjult eller global).
+        function mayRate(r) {
+          return canReadRecipe(r) &&
+                 (r.get('createdBy', null) != request.auth.uid ||
+                  (r.get('visibility', 'household') == 'household' &&
+                   r.get('householdId', null) != null));
+        }
+
+        function validRating() {
+          let d = request.resource.data;
+          return ratingUid == request.auth.uid &&
+                 d.keys().hasOnly(['uid', 'stars', 'createdAt', 'updatedAt']) &&
+                 d.keys().hasAll(['uid', 'stars', 'createdAt', 'updatedAt']) &&
+                 d.uid == request.auth.uid &&
+                 d.stars is int && d.stars >= 1 && d.stars <= 5 &&
+                 d.updatedAt == request.time;
+        }
+
+        allow read: if isSignedIn() && canReadRecipe(recipe());
+
+        allow create: if isSignedIn() && validRating() &&
+                         request.resource.data.createdAt == request.time &&
+                         mayRate(recipe());
+
+        // createdAt bevares, eller sættes til nu af en enhed, der ikke kendte
+        // den gamle (fx en offline-skrivning).
+        allow update: if isSignedIn() && validRating() &&
+                         (request.resource.data.createdAt == resource.data.createdAt ||
+                          request.resource.data.createdAt == request.time) &&
+                         mayRate(recipe());
+
+        // Ens egen kan altid fjernes, også når opskriften er væk eller lukket.
+        allow delete: if isSignedIn() && ratingUid == request.auth.uid;
+      }
+    }
+
+    // Kontosletning finder brugerens bedømmelser på tværs af opskrifter
+    // (collectionGroup), også dem brugeren ikke længere kan læse opskriften til.
+    match /{path=**}/ratings/{ratingUid} {
+      allow read: if isSignedIn() && resource.data.uid == request.auth.uid;
     }
 
     // ── Reports (#52) ─────────────────────────────────────────────────────────

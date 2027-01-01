@@ -18,6 +18,7 @@ import '../../shared/widgets/add_to_meal_plan_sheet.dart';
 import 'package:uuid/uuid.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
 import 'edit_recipe_screen.dart';
+import 'rating_widgets.dart';
 import 'recipe_form_widgets.dart';
 import '../../shared/utils/number_format.dart';
 import '../../core/theme/theme_context.dart';
@@ -233,6 +234,7 @@ class RecipeDetailScreen extends ConsumerWidget {
                   const SizedBox(height: 8),
                   AuthorLabel(name: recipe.authorName),
                 ],
+                RatingSection(recipe: recipe),
                 if (recipe.hasNutrition) ...[
                   const SizedBox(height: 20),
                   _NutritionSummary(recipe: recipe),

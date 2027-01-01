@@ -52,6 +52,9 @@ const privacyPolicySections = <PolicySection>[
         'hvem det er (bruger-ID og fornavn), så opskrifter fra vedkommende kan '
         'skjules for dig. Blokeringen kan kun ses af dig, ikke af din husstand eller '
         'den blokerede, og du kan fjerne den under Profil → Blokerede brugere.',
+    '• Bedømmelser: giver du en opskrift stjerner, gemmer vi antallet af '
+        'stjerner, hvilken opskrift, hvornår og dit bruger-ID (ikke dit navn). '
+        'Tryk på den valgte stjerne igen for at fjerne bedømmelsen.',
     'Vi bruger ikke reklamer, analyseværktøjer eller sporing på tværs af apps.',
   ]),
   PolicySection('Hvorfor', [
@@ -77,6 +80,11 @@ const privacyPolicySections = <PolicySection>[
         'du har slået deling fra. Fjerner en moderator en opskrift fra '
         'Fællesskab efter en rapport, kan kun din husstand se den, og den '
         'behandles derefter som husstandens egne opskrifter.',
+    '• Bedømmelser: appen viser kun gennemsnit og antal, aldrig hvem der har '
+        'givet hvad. Den enkelte bedømmelse kan dog teknisk hentes uden om '
+        'appen af alle, der kan se opskriften: på delte opskrifter alle '
+        'brugere, og ellers din husstand, som kan se, hvilket navn bruger-ID’et '
+        'hører til.',
     '• Google Firebase opbevarer data og står for login på vores vegne. Google '
         'kan behandle data uden for EU; det sker på grundlag af '
         'EU-Kommissionens standardkontraktbestemmelser.',
@@ -93,6 +101,9 @@ const privacyPolicySections = <PolicySection>[
         'altid sammen med din konto. Så forsvinder de for alle, også fra din '
         'husstands madplaner. Kopier, som andre har gemt i deres egen '
         'husstand, bliver hos dem.',
+    'Dine bedømmelser slettes altid sammen med din konto. Slettes en '
+        'opskrift, kan andre ikke længere læse bedømmelserne af den, men de '
+        'bliver liggende, indtil den, der gav dem, sletter sin konto.',
     'Dine rapporter og dine blokeringer slettes altid sammen med din konto, '
         'uanset om du er alene i husstanden eller ej.',
   ]),
